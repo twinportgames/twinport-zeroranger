@@ -1,6 +1,7 @@
 package io.github.twinportgames.zeroranger
 
 import io.github.twinportgames.zeroranger.engine.ArrayProbe
+import io.github.twinportgames.zeroranger.engine.ObjectArrayProbe
 import io.github.twinportgames.zeroranger.engine.ObjectVarProbe
 import io.github.twinportgames.zeroranger.engine.RunnerSnapshot
 
@@ -18,12 +19,16 @@ object ZrProbes {
     private const val DREAMING = 6
     private const val DETERMINATION = 7
     private const val FB_FIRE = 8
+    private const val GUN_B = 9
+    private const val GUN_C = 10
+    private const val GUN_D = 11
 
     /** global.tate_angle is the game's own screen orientation (0, 90, 180 or 270). The rest feed the game's HUD (see [ZrHud]). */
-    val GLOBALS = listOf("tate_angle", "multiplier_one", "timer_wave", "timer_wave_frames", "timer_wave_goal", "entry_one", "dreaming", "determination", "fb_fire")
+    val GLOBALS = listOf("tate_angle", "multiplier_one", "timer_wave", "timer_wave_frames", "timer_wave_goal", "entry_one", "dreaming", "determination", "fb_fire", "gunb_one", "gunc_one", "gund_one")
     val ARRAYS = listOf(ArrayProbe("player_lives", 0))
-    /** None needed now: the HUD's bombs live in an array of controller_dream (dream stages only), which no host query reads. */
     val OBJECT_VARS = emptyList<ObjectVarProbe>()
+    /** The HUD draws bombs only in dream stages, from controller_dream.bombs[0]. */
+    val OBJECT_ARRAYS = listOf(ObjectArrayProbe("controller_dream", "bombs", 0))
     /** controller_hud is the object that draws the HUD; no instance means no stage, so the companion shows nothing. */
     val PRESENCE = listOf("controller_hud")
 
@@ -42,8 +47,17 @@ object ZrProbes {
         return ZrHud.read(
             hudPresent = (s.presence.getOrNull(0) ?: 0) > 0,
             entryOne = g(ENTRY_ONE), dreaming = g(DREAMING), determination = g(DETERMINATION),
-            lives = s.arrays.getOrNull(0) ?: Double.NaN,
+            lives = s.arrays.getOrNull(0) ?: Double.NaN, bombs = s.objectArrays.getOrNull(0) ?: Double.NaN,
             multiplier = g(MULTIPLIER), timerGoal = g(TIMER_GOAL), timerSeconds = g(TIMER_WAVE), timerFrames = g(TIMER_FRAMES),
+        )
+    }
+
+    /** The weapon ids (0..5) player one owns, in the order the game numbers them; empty when the game's own rules hide them. */
+    fun weapons(s: RunnerSnapshot): List<Int> {
+        fun g(i: Int) = s.globals.getOrNull(i) ?: Double.NaN
+        return ZrWeapons.owned(
+            hudPresent = (s.presence.getOrNull(0) ?: 0) > 0, entryOne = g(ENTRY_ONE), dreaming = g(DREAMING),
+            gunB = g(GUN_B), gunC = g(GUN_C), gunD = g(GUN_D),
         )
     }
 }

@@ -11,6 +11,9 @@ import java.util.concurrent.Future
 /** One numeric element of a global 1D array. */
 data class ArrayProbe(val variableName: String, val index: Int)
 
+/** One numeric element of a 1D array in a self variable of an object's first live instance. */
+data class ObjectArrayProbe(val objectName: String, val variableName: String, val index: Int)
+
 /** A numeric self variable of an object's first live instance, read from the running game. */
 data class ObjectVarProbe(val objectName: String, val variableName: String)
 
@@ -24,6 +27,7 @@ data class RunnerSnapshot(
     val globals: DoubleArray = DoubleArray(0),
     val arrays: DoubleArray = DoubleArray(0),
     val objectVars: DoubleArray = DoubleArray(0),
+    val objectArrays: DoubleArray = DoubleArray(0),
     val presence: IntArray = IntArray(0),
 )
 
@@ -41,6 +45,7 @@ class RunnerHost(
     private val globalNames: List<String> = emptyList(),
     private val arrayProbes: List<ArrayProbe> = emptyList(),
     private val objectProbes: List<ObjectVarProbe> = emptyList(),
+    private val objectArrayProbes: List<ObjectArrayProbe> = emptyList(),
     private val presenceObjects: List<String> = emptyList(),
     private val listener: Listener,
 ) : GamepadSink {
@@ -68,6 +73,21 @@ class RunnerHost(
     override fun gamepadDisconnected(slot: Int) { queue.add(Runnable { ButterscotchNative.gamepadDisconnected(slot) }) }
     override fun gamepadButton(slot: Int, button: Int, isDown: Boolean) { queue.add(Runnable { ButterscotchNative.gamepadButton(slot, button, isDown) }) }
     override fun gamepadAxis(slot: Int, axis: Int, value: Float) { queue.add(Runnable { ButterscotchNative.gamepadAxis(slot, axis, value) }) }
+
+    // ---- sprite frames, decoded from the user's own data.win on the render thread; nothing is stored on disk ----
+    private val spriteCache = java.util.concurrent.ConcurrentHashMap<Long, ByteArray>()
+    private val spriteRequested = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    /**
+     * The RGBA pixels of one sprite frame as `8 header bytes (width, height, little-endian int32) + width*height*4`, or null
+     * while not loaded yet (the first call queues the load on the render thread) or when the game has no such frame.
+     */
+    fun spriteFrameRgba(sprite: Int, frame: Int): ByteArray? {
+        val key = sprite.toLong() shl 20 or frame.toLong()
+        spriteCache[key]?.let { return it.takeIf { b -> b.isNotEmpty() } }
+        if (!closed && spriteRequested.add(key)) queue.add(Runnable { spriteCache[key] = ButterscotchNative.copySpriteFrameRgba(sprite, frame) ?: ByteArray(0) })
+        return null
+    }
 
     fun onSurfaceResized(width: Int, height: Int) { if (!closed) exec.submit { egl.updateSize(width, height) } }
 
@@ -162,6 +182,7 @@ class RunnerHost(
                                 DoubleArray(globalNames.size) { ButterscotchNative.peekGlobalReal(globalNames[it]) },
                                 DoubleArray(arrayProbes.size) { i -> arrayProbes[i].let { ButterscotchNative.peekGlobalArrayReal(it.variableName, it.index) } },
                                 DoubleArray(objectProbes.size) { i -> objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) } },
+                                DoubleArray(objectArrayProbes.size) { i -> objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) } },
                                 IntArray(presenceObjects.size) { ButterscotchNative.countObjectInstances(presenceObjects[it]) },
                             )
                         }

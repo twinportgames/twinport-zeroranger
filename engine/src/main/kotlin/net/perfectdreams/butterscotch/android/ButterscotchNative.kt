@@ -47,6 +47,12 @@ object ButterscotchNative {
     /** NaN when the object has no live instance or the variable does not exist or is not a number. */
     external fun peekObjectReal(objectName: String, varName: String): Double
 
+    /** NaN when the object has no live instance or the variable is not a 1D array holding a number at [index]. */
+    external fun peekObjectArrayReal(objectName: String, varName: String, index: Int): Double
+
+    /** Header (width, height, little-endian int32) plus RGBA pixels of a sprite frame, decoded from the data.win; null when unavailable. */
+    external fun copySpriteFrameRgba(spriteIndex: Int, frame: Int): ByteArray?
+
     external fun countObjectInstances(objectName: String): Int
 
     @Volatile var currentTitle: String? = null

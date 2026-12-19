@@ -104,6 +104,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
             override fun rotation() = rotatingSink?.rotation ?: ControlRotation.OFF
             override fun setRotation(mode: ControlRotation) { settings.controlRotation = mode; applyRotation() }
             override fun followsGame() = settings.followGameRotation
+            override fun weaponIcon(weapon: Int) = this@GameActivity.weaponIcon(weapon)
         }
     }
 
@@ -123,7 +124,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         StaleSettings.clean(paths.activeSlotDir)
         val r = RunnerHost(
             File(manifest.dir, "data.win").path, paths.activeSlotDir.path, paths.logFile.path,
-            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.PRESENCE, this,
+            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, this,
         )
         runner = r
         rotatingSink = RotatingGamepadSink(r).also { it.setRotation(settings.controlRotation) }
@@ -175,6 +176,16 @@ class GameActivity : Activity(), RunnerHost.Listener {
         val mode = if (settings.followGameRotation) ControlRotation.forGameAngle(gameAngle) else settings.controlRotation
         rotatingSink?.setRotation(mode)
         companion?.refreshText()
+    }
+
+    private val weaponIcons = HashMap<Int, android.graphics.Bitmap>()
+
+    /** Builds (once) the bitmap of a weapon's pickup icon from the game's own data; nothing is saved. */
+    private fun weaponIcon(weapon: Int): android.graphics.Bitmap? {
+        weaponIcons[weapon]?.let { return it }
+        val bytes = runner?.spriteFrameRgba(ZrWeapons.ICON_SPRITE, ZrWeapons.iconFrame(weapon)) ?: return null
+        val (w, h, px) = ZrWeapons.decode(bytes) ?: return null
+        return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).also { weaponIcons[weapon] = it }
     }
 
     // ---- companion screen ----

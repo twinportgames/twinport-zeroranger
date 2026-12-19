@@ -318,15 +318,22 @@ class StaleSettingsTest {
 class ZrHudTest {
     private val nan = Double.NaN
     private fun read(
-        present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0, det: Double = 0.0, lives: Double = 3.0,
+        present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0, det: Double = 0.0, lives: Double = 3.0, bombs: Double = 2.0,
         multi: Double = 4.0, goal: Double = 60.0, secs: Double = 75.0, frames: Double = 30.0,
-    ) = ZrHud.read(present, entry, dreaming, det, lives, multi, goal, secs, frames)
+    ) = ZrHud.read(present, entry, dreaming, det, lives, bombs, multi, goal, secs, frames)
 
     @Test fun nothingShowsWithoutTheHudObject() { assertNull(read(present = false)) }
 
     @Test fun aStageShowsLivesMultiplierAndClock() {
         val v = read()!!
         assertEquals(3, v.lives); assertEquals("x4", v.multiplier); assertEquals("1:15.50", v.clock)
+    }
+
+    @Test fun bombsShowOnlyInDreamStages() {
+        assertNull(read(dreaming = 0.0)!!.bombs)
+        assertEquals(2, read(dreaming = 1.0)!!.bombs)
+        assertNull(read(dreaming = 1.0, bombs = Double.NaN)!!.bombs)
+        assertNull(read(dreaming = 1.0, entry = 0.0)!!.bombs)
     }
 
     @Test fun playerOneValuesNeedPlayerOneToBeIn() {
@@ -368,5 +375,43 @@ class ZrHudTest {
         // GameMaker colours are 0xBBGGRR: pure red 255 is 0x0000FF.
         assertEquals(0xFFFF0000.toInt(), ZrProbes.fireColor(DoubleArray(9) { if (it == 8) 255.0 else 0.0 }))
         assertNull(ZrProbes.fireColor(DoubleArray(9) { Double.NaN }))
+    }
+}
+
+class ZrWeaponsTest {
+    private fun owned(b: Double = 0.0, c: Double = 0.0, d: Double = 0.0, present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0) =
+        ZrWeapons.owned(present, entry, dreaming, b, c, d)
+
+    @Test fun nothingOwnedShowsNothing() { assertEquals(emptyList<Int>(), owned()) }
+
+    @Test fun eachSlotMapsToItsTwoWeaponIdsLikeHasWeapon() {
+        assertEquals(listOf(0), owned(b = 1.0)); assertEquals(listOf(1), owned(b = 2.0))
+        assertEquals(listOf(2), owned(c = 1.0)); assertEquals(listOf(3), owned(c = 2.0))
+        assertEquals(listOf(4), owned(d = 1.0)); assertEquals(listOf(5), owned(d = 2.0))
+    }
+
+    @Test fun onlyOwnedWeaponsAreListedInGameOrder() { assertEquals(listOf(1, 2, 5), owned(b = 2.0, c = 1.0, d = 2.0)) }
+
+    @Test fun hiddenWhileDreamingOrOutsideAStageOrWithoutPlayerOne() {
+        assertEquals(emptyList<Int>(), owned(b = 1.0, dreaming = 1.0))
+        assertEquals(emptyList<Int>(), owned(b = 1.0, present = false))
+        assertEquals(emptyList<Int>(), owned(b = 1.0, entry = 0.0))
+    }
+
+    @Test fun unknownValuesAreIgnored() { assertEquals(emptyList<Int>(), owned(b = 3.0, c = Double.NaN, d = -1.0)) }
+
+    @Test fun iconFrameIsTwiceTheWeaponId() { assertEquals(0, ZrWeapons.iconFrame(0)); assertEquals(10, ZrWeapons.iconFrame(5)) }
+
+    @Test fun decodesTheHostQueryBytesToArgb() {
+        val bytes = byteArrayOf(2, 0, 0, 0, 1, 0, 0, 0, 0x11, 0x22, 0x33, 0x44, 0, 0, 0, 0)
+        val (w, h, px) = ZrWeapons.decode(bytes)!!
+        assertEquals(2, w); assertEquals(1, h)
+        assertEquals(0x44112233, px[0]); assertEquals(0, px[1])
+    }
+
+    @Test fun malformedBytesAreRejected() {
+        assertNull(ZrWeapons.decode(ByteArray(4)))
+        assertNull(ZrWeapons.decode(byteArrayOf(2, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3)))
+        assertNull(ZrWeapons.decode(byteArrayOf(0, 0, 0, 0, 1, 0, 0, 0)))
     }
 }

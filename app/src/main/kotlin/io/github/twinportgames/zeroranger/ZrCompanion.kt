@@ -24,6 +24,8 @@ interface CompanionHost {
     fun setRotation(mode: ControlRotation)
     /** True while the rotation follows the game's own orientation setting, so the toggle is locked. */
     fun followsGame(): Boolean
+    /** The pickup icon of a weapon, read from the user's own game data at run time; null until it has loaded. */
+    fun weaponIcon(weapon: Int): android.graphics.Bitmap?
 }
 
 /** The look of the companion: ZeroRanger's dark field with its fire-orange accent (ADR 0012). Colours are our own. */
@@ -58,8 +60,9 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
     private var fps = 0
 
     // The game's own HUD values, copied (see ZrHud). Hidden whenever the game's HUD is not on screen.
-    private val hudLabels = List(3) { i -> PixelLabel(context, { hudLines.getOrNull(i) ?: "" }, 3) }
+    private val hudLabels = List(4) { i -> PixelLabel(context, { hudLines.getOrNull(i) ?: "" }, 3) }
     private var hudLines: List<String> = emptyList()
+    private val icons = IconStrip(context)
     private val hudBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     val view: View get() = root
@@ -77,6 +80,7 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
             addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = pad })
             addView(hint, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad })
             addView(if (host.wide) row else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; choices.forEach { addView(it, LinearLayout.LayoutParams(-1, (56 * density).toInt()).apply { bottomMargin = pad / 2 }) } }, LinearLayout.LayoutParams(-1, -2))
+            hudBox.addView(icons, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad / 2 })
             hudLabels.forEach { hudBox.addView(it, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad / 2 }) }
             addView(hudBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = pad * 2 })
             addView(fpsLabel, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
@@ -100,9 +104,10 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
             if (c != style.accent) { style = PixelStyle(style.bg, style.fg, style.unit, c); skins.forEach { it(style) } }
         }
         hudLines = ZrProbes.hud(s)?.let { v ->
-            listOfNotNull(v.lives?.let { "LIVES $it" }, v.multiplier?.let { "MULTIPLIER $it" }, v.clock?.let { "TIME $it" })
+            listOfNotNull(v.lives?.let { "LIVES $it" }, v.bombs?.let { "BOMBS $it" }, v.multiplier?.let { "MULTIPLIER $it" }, v.clock?.let { "TIME $it" })
         } ?: emptyList()
         hudLabels.forEach { it.update() }
+        icons.setIcons(ZrProbes.weapons(s).mapNotNull { host.weaponIcon(it) }, style.unit * 4)
         refreshText()
     }
 
@@ -114,4 +119,32 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
     }
 
     fun setTouchButtonsVisible(visible: Boolean) { pauseButton.visibility = if (visible) View.VISIBLE else View.INVISIBLE }
+}
+
+/** A row of the owned weapons' icons, scaled by a whole number with nearest-neighbour so the pixels stay crisp. Empty when none. */
+class IconStrip(context: Context) : View(context) {
+    private var bitmaps: List<android.graphics.Bitmap> = emptyList()
+    private var scale = 1
+    private val paint = android.graphics.Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private val gap get() = scale * 2
+
+    fun setIcons(list: List<android.graphics.Bitmap>, unit: Int) {
+        if (list == bitmaps && unit == scale) return
+        bitmaps = list; scale = unit.coerceAtLeast(1)
+        requestLayout(); invalidate()
+    }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = bitmaps.sumOf { it.width * scale } + gap * (bitmaps.size - 1).coerceAtLeast(0)
+        val height = bitmaps.maxOfOrNull { it.height * scale } ?: 0
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onDraw(c: android.graphics.Canvas) {
+        var x = 0
+        for (b in bitmaps) {
+            c.drawBitmap(b, null, android.graphics.Rect(x, 0, x + b.width * scale, b.height * scale), paint)
+            x += b.width * scale + gap
+        }
+    }
 }

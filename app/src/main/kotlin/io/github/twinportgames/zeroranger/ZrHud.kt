@@ -1,7 +1,7 @@
 package io.github.twinportgames.zeroranger
 
 /**
- * The values ZeroRanger's own HUD draws (controller_hud and draw_hud_part). Bombs are not copied: the HUD draws them only in dream stages, from an array in controller_dream that no host query reads, copied to the companion screen. Only what the HUD
+ * The values ZeroRanger's own HUD draws (controller_hud and draw_hud_part). Bombs are drawn by the HUD only in dream stages (global.dreaming above 0), as many icons as controller_dream.bombs[0], copied to the companion screen. Only what the HUD
  * shows is read (ADR 0012; the duplication is the user's recorded exception for this game, docs/candidates.md in the core repo):
  *  - lives: global.player_lives[0], drawn as ship icons while global.entry_one is 1; a dream stage (global.dreaming above 0)
  *    always draws 2; nothing is drawn for a negative count unless global.determination is 1;
@@ -10,12 +10,12 @@ package io.github.twinportgames.zeroranger
  * Score is not part of this HUD and is not read. Everything is hidden when the HUD object does not exist (title, menus, cutscenes).
  */
 object ZrHud {
-    data class Values(val lives: Int?, val multiplier: String?, val clock: String?) {
-        val isEmpty: Boolean get() = lives == null && multiplier == null && clock == null
+    data class Values(val lives: Int?, val bombs: Int?, val multiplier: String?, val clock: String?) {
+        val isEmpty: Boolean get() = lives == null && bombs == null && multiplier == null && clock == null
     }
 
     fun read(
-        hudPresent: Boolean, entryOne: Double, dreaming: Double, determination: Double, lives: Double,
+        hudPresent: Boolean, entryOne: Double, dreaming: Double, determination: Double, lives: Double, bombs: Double,
         multiplier: Double, timerGoal: Double, timerSeconds: Double, timerFrames: Double,
     ): Values? {
         if (!hudPresent) return null
@@ -27,8 +27,9 @@ object ZrHud {
             lives >= 0 || determination == 1.0 -> lives.toInt().coerceAtLeast(0)
             else -> null
         }
+        val shownBombs = if (playerOne && dreaming > 0 && !bombs.isNaN() && bombs >= 0) bombs.toInt() else null
         val shownClock = if (timerGoal > 0 && !timerSeconds.isNaN()) clock(timerSeconds, if (timerFrames.isNaN()) 0.0 else timerFrames) else null
-        return Values(shownLives, multiplier(multiplier), shownClock)
+        return Values(shownLives, shownBombs, multiplier(multiplier), shownClock)
     }
 
     /** "x4" for a whole multiplier, "x1.5" otherwise; null while it is unset or not positive. */
