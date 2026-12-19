@@ -31,20 +31,30 @@ Saves live in the app's private storage. **EXPORT SAVES** / **IMPORT SAVES** (la
 A `Presentation` on display 2 (`FLAG_NOT_FOCUSABLE`, touch only, ADR 0015) in ZeroRanger's dark field with its fire-orange accent and our own 5x7 pixel font (ADR 0012). Screenshot: `docs/companion-tate-toggle.png`.
 
 - **TATE controls toggle:** OFF / ROTATE LEFT / ROTATE RIGHT, plus a touch PAUSE button and an FPS toggle.
-- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `MULTIPLIER` and `TIME` lines. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
-- No weapon list: the game's HUD draws weapons as icons and has no names to copy (decision pending with the user).
+- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `BOMBS` (dream stages), `MULTIPLIER` and `TIME` lines, with the owned weapons' icons. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
+- **Weapon icons** (see "Weapon icons").
 
 ### HUD copy
 
-The user decided to **duplicate** the HUD on the companion screen, leaving the game's own HUD untouched (`docs/candidates.md` in the core repo, "Companion HUD (user, 2026-12-19)"). This is a recorded exception to the ADR 0012 amendment 3 ("move, don't duplicate", `docs/adr/0012-companion-style-and-spoiler-rules.md`): **ZeroRanger is the recorded exception**. Nothing in the game's drawing is patched; the values are read from the running game through the host queries of patches 0007 and 0011, about every 160 ms:
+The user decided to **duplicate** the HUD on the companion screen, leaving the game's own HUD untouched (`docs/candidates.md` in the core repo, "Companion HUD (user, 2026-12-19)"). This is a recorded exception to the ADR 0012 amendment 3 ("move, don't duplicate", `docs/adr/0012-companion-style-and-spoiler-rules.md`): **ZeroRanger is the recorded exception**. Nothing in the game's drawing is patched; the values are read from the running game through the host queries of patches 0007, 0011 and 0013, about every 160 ms:
 
 | Line | Source | Shown when |
 |---|---|---|
 | `LIVES n` | `global.player_lives[0]`; 2 in dream stages (`global.dreaming > 0`) | `controller_hud` exists and `global.entry_one == 1`; a negative count only if `global.determination == 1` (as the HUD) |
+| `BOMBS n` | `controller_dream.bombs[0]` (host query `peekObjectArrayReal`, patch 0013) | dream stages only (`global.dreaming > 0`), as the HUD draws them, with `global.entry_one == 1` |
 | `MULTIPLIER xN` | `global.multiplier_one` | `controller_hud` exists |
 | `TIME m:ss.cc` | `global.timer_wave` (s), `global.timer_wave_frames` (the HUD's own formula) | `controller_hud` exists and `global.timer_wave_goal > 0` |
 
-Score is not drawn by this HUD, so it is not read. **Bombs are not copied:** the HUD draws them only in dream stages, from an array in `controller_dream`, which no host query reads (an earlier build read `controller_hud.bombs` by mistake; removed). The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
+Score is not drawn by this HUD, so it is not read. Bombs are drawn by the game only in dream stages, from `controller_dream.bombs[0]` (an earlier build read `controller_hud.bombs` by mistake). The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
+
+### Weapon icons
+
+A row of the icons of the weapons player one owns, in the game's order, under the HUD lines. User decision: the **pickup icons**.
+
+- **Ownership** follows the game's own `has_weapon` script: `global.gunb_one` is 1 or 2 for weapons 0 and 1, `gunc_one` for 2 and 3, `gund_one` for 4 and 5, and 0 for none (`ZrWeapons.owned`, tested). Nothing is listed while `global.dreaming > 0` (the game's rule), outside a stage, or without player one. No empty slots, no counts, no names.
+- **Icon:** the pickup orb draws sprite 58 (`spr_powerups`, 16x17), frame `powerid * 2 + side`; weapon ids equal `powerid` (`powerup_balls_Step_0` sets `gunb/c/d_one` from `powerid` 0 to 5). The app uses frame `2 * weapon id`. Sprite numbers belong to the pinned build. Checked offline by drawing frames 0-11 from the game's own file: they are the six weapon glyphs (down arrow, spread, lock-on, charge, sword, drill) interleaved with a second glyph per pair.
+- **Pixels from the user's own data:** the host query `copySpriteFrameRgba` (patch 0013) finds the frame's texture-page item, decodes the page's PNG on the CPU from the user's `data.win` (the renderer frees its copy after upload, and the GPU is never read back) and returns the frame's RGBA. The app turns it into a `Bitmap`, caches it in memory and draws it with nearest-neighbour at a whole-number scale. Nothing from the game is saved, committed or shipped.
+- The icons keep the game's own colours; how they look next to the HUD lines is for the hands-on test (step 10).
 
 ### TATE controls
 
@@ -89,7 +99,7 @@ scripts/fetch-butterscotch.sh   # clones Butterscotch at 9aa62ca and applies pat
 scripts/build.sh                # ./gradlew test assembleDebug, through a space-free symlink
 ```
 
-`scripts/build.sh` expects `$TWINPORT_TOOLCHAINS` (a folder holding `jdk17/` and `android-sdk-v1/`). The APK is `app/build/outputs/apk/debug/app-debug.apk`. Patches (`NOTICE`): V2 series 0001-0005, Void Stranger host queries 0006-0009, **0010** `event_perform_object` (ZeroRanger's controls need it), **0011** scalar host queries, **0012** `object_is_ancestor` bounds fix (found by a crash in play).
+`scripts/build.sh` expects `$TWINPORT_TOOLCHAINS` (a folder holding `jdk17/` and `android-sdk-v1/`). The APK is `app/build/outputs/apk/debug/app-debug.apk`. Patches (`NOTICE`): V2 series 0001-0005, Void Stranger host queries 0006-0009, **0010** `event_perform_object` (ZeroRanger's controls need it), **0011** scalar host queries, **0012** `object_is_ancestor` bounds fix (found by a crash in play), **0013** object array element and sprite-frame pixels.
 
 A debuggable build accepts `adb shell am start -n io.github.twinportgames.zeroranger/.LauncherActivity --es import_dir <folder>` and `--ez autoplay true`; `scripts/push-staging.sh` pushes a file with per-chunk MD5 checks.
 
@@ -115,7 +125,8 @@ The Duo's state was reset (fresh start, game files kept).
 7. Single screen (unplug or disable display 2): CONTROLS tab at the top right opens the same toggle.
 8. Back menu > Save export, then launcher IMPORT SAVES. Quit to launcher, Play again.
 9. HUD: in a stage the companion lists LIVES, MULTIPLIER and (while the wave clock runs) TIME; compare with the game's HUD and tell me any value that differs. At the title and in menus the block must be empty.
-10. Crash check: play several stages. Patch 0012 fixes the `object_is_ancestor` crash found in the first play session; tell me about any other crash.
+10. Weapon icons: collect weapon pickups in a stage; the icon of each owned weapon appears under the HUD lines (at most three, one per slot), none before you own one, none in dream stages. Tell me if an icon does not match the pickup you took.
+11. Crash check: play several stages. Patch 0012 fixes the `object_is_ancestor` crash found in the first play session; tell me about any other crash.
 
 ## Test state backups
 
@@ -125,4 +136,4 @@ Test data written to the Duo during development was copied off with `run-as` and
 
 - **Weapon list:** not built. Ownership is `global.gunb/gunc/gund_one` (current loadout, see "Game globals found") but the HUD draws icons and no names exist; the options go to the user.
 - The multiplier format (`x4`, one decimal when fractional) comes from the disassembly and is unchecked in a stage.
-- **Weapon icons** (asked for after the HUD copy): not built. `controller_hud` / `draw_hud_part` draw no per-weapon icons (only a ship icon, the form gauge, lives, and bombs in dream stages). Weapon sprites are drawn by `pone_equipment` (on the ship), `powerup_image` (pickups, sprites 1026 and 1063-1065) and `gameover_results` (results screen); the user picks the source.
+- **Weapon icons:** the game's HUD itself draws none (only a ship icon, the form gauge, lives and, in dream stages, bombs); the icons shown are the pickup orb's, by the user's choice. How they sit next to the HUD lines is unchecked in a stage. The erasure pickup (`powerid` 255) is not one of the six `has_weapon` weapons and is not shown.
