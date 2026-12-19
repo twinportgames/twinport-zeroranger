@@ -61,6 +61,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private var gameSurface: SurfaceView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var gameAngle = Double.NaN
+    private var lastLoggedAngle = ""
     private var virtualPadConnected = false
 
     private val menuModel = MenuModel(4)
@@ -84,7 +85,9 @@ class GameActivity : Activity(), RunnerHost.Listener {
             runner?.let { r ->
                 val snap = r.snapshot
                 // "Controls follow screen rotation": the game's own orientation drives the rotation (see applyRotation).
-                if (settings.followGameRotation) gameAngle = ZrProbes.tateAngle(snap.globals)
+                val angle = ZrProbes.tateAngle(snap.globals)
+                if (angle.toString() != lastLoggedAngle) { lastLoggedAngle = angle.toString(); Log.i("ZeroRanger", "game screen angle (global.tate_angle) = $angle") }
+                if (settings.followGameRotation) gameAngle = angle
                 applyRotation()
                 companion?.onSnapshot(snap)
             }
