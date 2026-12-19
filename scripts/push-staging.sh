@@ -3,7 +3,7 @@
 # Usage: push-staging.sh <adb-serial> <local-file> <device-staging-dir>
 # The device-side destination is written as the shell user; chunks go through /data/local/tmp and are removed on exit.
 set -euo pipefail
-S="$1"; F="$2"; D="$3"; N=$(basename "$F"); T=/data/local/tmp/vschunks; W=$(mktemp -d)
+S="$1"; F="$2"; D="$3"; N=$(basename "$F"); T=/data/local/tmp/zrchunks; W=$(mktemp -d)
 trap 'rm -rf "$W"; adb -s "$S" shell "rm -rf $T" || true' EXIT
 split -b 16m -a 3 "$F" "$W/c_"
 adb -s "$S" shell "mkdir -p $T $D; rm -f $D/$N"
