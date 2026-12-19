@@ -37,20 +37,30 @@ object ZrStyle {
  */
 class ZrCompanion(context: Context, private val host: CompanionHost) {
     private val density = context.resources.displayMetrics.density
-    private val style = ZrStyle.create(density)
+    private var style = ZrStyle.create(density)
+    private val skins = mutableListOf<(PixelStyle) -> Unit>()
     private val root = FrameLayout(context)
 
     private val heading = PixelLabel(context, { "TATE CONTROLS" }, 3)
     private val hint = PixelLabel(context, {
-        if (host.followsGame()) "FOLLOWING THE GAME'S SCREEN ROTATION" else "TURN THE HANDHELD AND PICK THE SIDE"
+        when {
+            host.followsGame() && host.rotation() == ControlRotation.FLIP -> "FOLLOWING THE GAME'S SCREEN ROTATION (UPSIDE DOWN)"
+            host.followsGame() -> "FOLLOWING THE GAME'S SCREEN ROTATION"
+            else -> "TURN THE HANDHELD AND PICK THE SIDE"
+        }
     }, 1)
-    private val choices = ControlRotation.entries.map { mode ->
+    private val choices = ControlRotation.MANUAL.map { mode ->
         PixelButton(context, { mode.label.uppercase() }) { if (!host.followsGame()) { host.setRotation(mode); refreshText() } }.also { it.textScale = 2 }
     }
     private val pauseButton = PixelButton(context, { "PAUSE" }) { host.pressPause() }.also { it.textScale = 3 }
     private val fpsButton = PixelButton(context, { if (host.fpsEnabled()) "FPS: ON" else "FPS: OFF" }) { host.setFpsEnabled(!host.fpsEnabled()); refreshText() }.also { it.textScale = 2 }
     private val fpsLabel = PixelLabel(context, { if (host.fpsEnabled()) "$fps FPS" else "" }, 1)
     private var fps = 0
+
+    // The game's own HUD values, copied (see ZrHud). Hidden whenever the game's HUD is not on screen.
+    private val hudLabels = List(4) { i -> PixelLabel(context, { hudLines.getOrNull(i) ?: "" }, 3) }
+    private var hudLines: List<String> = emptyList()
+    private val hudBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     val view: View get() = root
 
@@ -67,29 +77,39 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
             addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = pad })
             addView(hint, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad })
             addView(if (host.wide) row else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; choices.forEach { addView(it, LinearLayout.LayoutParams(-1, (56 * density).toInt()).apply { bottomMargin = pad / 2 }) } }, LinearLayout.LayoutParams(-1, -2))
-            addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
+            hudLabels.forEach { hudBox.addView(it, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad / 2 }) }
+            addView(hudBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = pad * 2 })
             addView(fpsLabel, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
             addView(bar2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pad / 2; bottomMargin = pad / 2 })
             addView(row2, LinearLayout.LayoutParams(-1, -2))
         }
         root.addView(col, FrameLayout.LayoutParams(-1, -1))
         root.setBackgroundColor(style.bg)
-        listOf<(PixelStyle) -> Unit>(heading::applyStyle, hint::applyStyle, fpsLabel::applyStyle, pauseButton::applyStyle, fpsButton::applyStyle, bar::applyStyle, bar2::applyStyle)
-            .forEach { it(style) }
-        choices.forEach { it.applyStyle(style) }
+        skins += listOf<(PixelStyle) -> Unit>(heading::applyStyle, hint::applyStyle, fpsLabel::applyStyle, pauseButton::applyStyle, fpsButton::applyStyle, bar::applyStyle, bar2::applyStyle)
+        skins += choices.map { b -> { st: PixelStyle -> b.applyStyle(st) } }
+        skins += hudLabels.map { l -> { st: PixelStyle -> l.applyStyle(st) } }
+        skins.forEach { it(style) }
         refreshText()
     }
 
     /** Called about every 400 ms with the latest values the render thread published. */
     fun onSnapshot(s: RunnerSnapshot) {
         fps = s.fps
+        // The accent follows the game's own fire colour (global.fb_fire) once the game has set it.
+        ZrProbes.fireColor(s.globals)?.let { c ->
+            if (c != style.accent) { style = PixelStyle(style.bg, style.fg, style.unit, c); skins.forEach { it(style) } }
+        }
+        hudLines = ZrProbes.hud(s)?.let { v ->
+            listOfNotNull(v.lives?.let { "LIVES $it" }, v.bombs?.let { "BOMBS $it" }, v.multiplier?.let { "MULTIPLIER $it" }, v.clock?.let { "TIME $it" })
+        } ?: emptyList()
+        hudLabels.forEach { it.update() }
         refreshText()
     }
 
     /** The chosen mode is highlighted; while the game's orientation drives it the buttons dim. */
     fun refreshText() {
         val current = host.rotation(); val locked = host.followsGame()
-        choices.forEachIndexed { i, b -> b.filled = ControlRotation.entries[i] == current; b.alpha = if (locked) 0.5f else 1f; b.update() }
+        choices.forEachIndexed { i, b -> b.filled = ControlRotation.MANUAL[i] == current; b.alpha = if (locked) 0.5f else 1f; b.update() }
         hint.update(); fpsLabel.update(); fpsButton.update()
     }
 

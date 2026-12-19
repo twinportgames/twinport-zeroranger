@@ -8,6 +8,9 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
+/** One numeric element of a global 1D array. */
+data class ArrayProbe(val variableName: String, val index: Int)
+
 /** A numeric self variable of an object's first live instance, read from the running game. */
 data class ObjectVarProbe(val objectName: String, val variableName: String)
 
@@ -19,6 +22,7 @@ data class RunnerSnapshot(
     val fps: Int = 0,
     val roomIndex: Int = -1,
     val globals: DoubleArray = DoubleArray(0),
+    val arrays: DoubleArray = DoubleArray(0),
     val objectVars: DoubleArray = DoubleArray(0),
     val presence: IntArray = IntArray(0),
 )
@@ -35,6 +39,7 @@ class RunnerHost(
     private val savesPath: String,
     private val logPath: String,
     private val globalNames: List<String> = emptyList(),
+    private val arrayProbes: List<ArrayProbe> = emptyList(),
     private val objectProbes: List<ObjectVarProbe> = emptyList(),
     private val presenceObjects: List<String> = emptyList(),
     private val listener: Listener,
@@ -155,6 +160,7 @@ class RunnerHost(
                             snapshot = RunnerSnapshot(
                                 fps, ButterscotchNative.getCurrentRoomIndex(),
                                 DoubleArray(globalNames.size) { ButterscotchNative.peekGlobalReal(globalNames[it]) },
+                                DoubleArray(arrayProbes.size) { i -> arrayProbes[i].let { ButterscotchNative.peekGlobalArrayReal(it.variableName, it.index) } },
                                 DoubleArray(objectProbes.size) { i -> objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) } },
                                 IntArray(presenceObjects.size) { ButterscotchNative.countObjectInstances(presenceObjects[it]) },
                             )

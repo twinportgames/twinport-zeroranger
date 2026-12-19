@@ -84,7 +84,8 @@ class ControlRotationTest {
     @Test fun gameAngleMapsToTheMatchingTurn() {
         assertEquals(ControlRotation.OFF, ControlRotation.forGameAngle(0.0))
         assertEquals(ControlRotation.RIGHT, ControlRotation.forGameAngle(90.0))
-        assertEquals(ControlRotation.OFF, ControlRotation.forGameAngle(180.0))
+        assertEquals(ControlRotation.FLIP, ControlRotation.forGameAngle(180.0))
+        assertEquals(ControlRotation.FLIP, ControlRotation.forGameAngle(-180.0))
         assertEquals(ControlRotation.LEFT, ControlRotation.forGameAngle(270.0))
         assertEquals(ControlRotation.LEFT, ControlRotation.forGameAngle(-90.0))
         assertEquals(ControlRotation.OFF, ControlRotation.forGameAngle(Double.NaN))
@@ -95,7 +96,18 @@ class ControlRotationTest {
         assertEquals(ControlRotation.LEFT, ControlRotation.OFF.next())
         assertEquals(ControlRotation.RIGHT, ControlRotation.LEFT.next())
         assertEquals(ControlRotation.OFF, ControlRotation.RIGHT.next())
+        assertEquals(ControlRotation.OFF, ControlRotation.FLIP.next())
+        assertEquals(listOf(ControlRotation.OFF, ControlRotation.LEFT, ControlRotation.RIGHT), ControlRotation.MANUAL)
         assertEquals(ControlRotation.OFF, ControlRotation.parse(null))
         assertEquals(ControlRotation.LEFT, ControlRotation.parse("LEFT"))
+    }
+
+    @Test fun flipInvertsBothAxesAndSwapsOppositePositions() {
+        assertEquals(0 to 1, ControlRotation.FLIP.r(0f, -1f))
+        assertEquals(-1 to 0, ControlRotation.FLIP.r(1f, 0f))
+        // south <-> north, east <-> west; D-pad up <-> down, left <-> right
+        assertEquals(3, ControlRotation.FLIP.faceSlot(0)); assertEquals(0, ControlRotation.FLIP.faceSlot(3))
+        assertEquals(2, ControlRotation.FLIP.faceSlot(1)); assertEquals(1, ControlRotation.FLIP.faceSlot(2))
+        assertEquals(1, ControlRotation.FLIP.dpadSlot(0)); assertEquals(3, ControlRotation.FLIP.dpadSlot(2))
     }
 }

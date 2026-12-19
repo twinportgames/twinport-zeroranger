@@ -314,3 +314,59 @@ class StaleSettingsTest {
         assertTrue(progress.exists())
     }
 }
+
+class ZrHudTest {
+    private val nan = Double.NaN
+    private fun read(
+        present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0, det: Double = 0.0, lives: Double = 3.0, bombs: Double = 2.0,
+        multi: Double = 4.0, goal: Double = 60.0, secs: Double = 75.0, frames: Double = 30.0,
+    ) = ZrHud.read(present, entry, dreaming, det, lives, bombs, multi, goal, secs, frames)
+
+    @Test fun nothingShowsWithoutTheHudObject() { assertNull(read(present = false)) }
+
+    @Test fun aStageShowsLivesBombsMultiplierAndClock() {
+        val v = read()!!
+        assertEquals(3, v.lives); assertEquals(2, v.bombs); assertEquals("x4", v.multiplier); assertEquals("1:15.50", v.clock)
+    }
+
+    @Test fun playerOneValuesNeedPlayerOneToBeIn() {
+        val v = read(entry = 0.0)!!
+        assertNull(v.lives); assertNull(v.bombs); assertEquals("x4", v.multiplier)
+    }
+
+    @Test fun dreamStagesAlwaysDrawTwoLives() { assertEquals(2, read(dreaming = 1.0, lives = 0.0)!!.lives) }
+
+    @Test fun aNegativeLifeCountDrawsNothingUnlessDeterminationIsOn() {
+        assertNull(read(lives = -1.0)!!.lives)
+        assertEquals(0, read(lives = -1.0, det = 1.0)!!.lives)
+        assertEquals(0, read(lives = 0.0)!!.lives)
+    }
+
+    @Test fun theClockShowsOnlyWhileTheWaveGoalIsSet() {
+        assertNull(read(goal = 0.0)!!.clock)
+        assertNull(read(secs = nan)!!.clock)
+    }
+
+    @Test fun clockMatchesTheHudsOwnArithmetic() {
+        assertEquals("0:00.00", ZrHud.clock(0.0, 0.0))
+        assertEquals("0:09.00", ZrHud.clock(9.0, 0.0))
+        assertEquals("1:00.00", ZrHud.clock(60.0, 0.0))
+        assertEquals("0:59.98", ZrHud.clock(59.0, 59.0)) // floor(0.5 + 59 * 1.66667)
+    }
+
+    @Test fun clockCapsMinutesAtNineAndSecondsAt59() {
+        assertEquals("9:59.00", ZrHud.clock(9.0 * 60 + 600, 0.0))
+        assertEquals("0:00.99", ZrHud.clock(-5.0, 100.0))
+    }
+
+    @Test fun multiplierFormatting() {
+        assertEquals("x1", ZrHud.multiplier(1.0)); assertEquals("x10", ZrHud.multiplier(10.0)); assertEquals("x1.5", ZrHud.multiplier(1.5))
+        assertNull(ZrHud.multiplier(0.0)); assertNull(ZrHud.multiplier(nan)); assertNull(ZrHud.multiplier(-1.0))
+    }
+
+    @Test fun fireColorConvertsGameMakerBgrToArgb() {
+        // GameMaker colours are 0xBBGGRR: pure red 255 is 0x0000FF.
+        assertEquals(0xFFFF0000.toInt(), ZrProbes.fireColor(DoubleArray(9) { if (it == 8) 255.0 else 0.0 }))
+        assertNull(ZrProbes.fireColor(DoubleArray(9) { Double.NaN }))
+    }
+}

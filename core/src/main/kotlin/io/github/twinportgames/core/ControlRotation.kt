@@ -12,15 +12,19 @@ package io.github.twinportgames.core
  * reports) to the **game** input (what the game should see when the picture is upright).
  */
 enum class ControlRotation(val label: String) {
-    OFF("Off"), LEFT("Rotate left"), RIGHT("Rotate right");
+    OFF("Off"), LEFT("Rotate left"), RIGHT("Rotate right"),
+    /** Upside down (the game's own 180 orientation). Only reached by following the game, never by the manual toggle. */
+    FLIP("Upside down");
 
-    fun next(): ControlRotation = entries[(ordinal + 1) % entries.size]
+    /** The next entry of the manual toggle (off, left, right); [FLIP] is not part of it and goes back to [OFF]. */
+    fun next(): ControlRotation = MANUAL[(MANUAL.indexOf(this) + 1) % MANUAL.size]
 
-    /** Maps a physical direction (x, y) to the game's. RIGHT: up becomes right (clockwise turn of the device). */
+    /** Maps a physical direction (x, y) to the game's. RIGHT: up becomes right (clockwise turn of the device). FLIP inverts both axes. */
     fun rotate(x: Float, y: Float): Pair<Float, Float> = when (this) {
         OFF -> x to y
         RIGHT -> -y to x
         LEFT -> y to -x
+        FLIP -> -x to -y
     }
 
     /** The same turn for the four cardinal positions. Slots: 0 = south, 1 = east, 2 = west, 3 = north (A, B, X, Y of an Xbox pad). */
@@ -48,6 +52,9 @@ enum class ControlRotation(val label: String) {
     }
 
     companion object {
+        /** What the companion toggle offers. */
+        val MANUAL = listOf(OFF, LEFT, RIGHT)
+
         private val FACE = arrayOf(intArrayOf(0, 1), intArrayOf(1, 0), intArrayOf(-1, 0), intArrayOf(0, -1))
         private val DPAD = arrayOf(intArrayOf(0, -1), intArrayOf(0, 1), intArrayOf(-1, 0), intArrayOf(1, 0))
 
@@ -56,13 +63,14 @@ enum class ControlRotation(val label: String) {
         /**
          * The rotation that matches a game screen turned by [angleDegrees] (GameMaker draws a positive angle counter-clockwise).
          * A picture turned 90 degrees counter-clockwise is read by turning the device clockwise, so 90 is [RIGHT] and 270 is [LEFT].
-         * 0 and 180 (upside down) give [OFF]; so does anything that is not a quarter turn.
+         * 180 (upside down) is [FLIP]; 0, and anything that is not a quarter turn, give [OFF].
          */
         fun forGameAngle(angleDegrees: Double): ControlRotation {
             if (angleDegrees.isNaN()) return OFF
             return when (((Math.round(angleDegrees) % 360 + 360) % 360).toInt()) {
                 90 -> RIGHT
                 270 -> LEFT
+                180 -> FLIP
                 else -> OFF
             }
         }

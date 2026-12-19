@@ -31,7 +31,21 @@ Saves live in the app's private storage. **EXPORT SAVES** / **IMPORT SAVES** (la
 A `Presentation` on display 2 (`FLAG_NOT_FOCUSABLE`, touch only, ADR 0015) in ZeroRanger's dark field with its fire-orange accent and our own 5x7 pixel font (ADR 0012). Screenshot: `docs/companion-tate-toggle.png`.
 
 - **TATE controls toggle:** OFF / ROTATE LEFT / ROTATE RIGHT, plus a touch PAUSE button and an FPS toggle.
-- The companion shows **no game information** in v0.1. See "Open questions" for the HUD copy and weapon list that were asked for.
+- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `BOMBS`, `MULTIPLIER` and `TIME` lines. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
+- No weapon list: the game's HUD draws weapons as icons and has no names to copy (decision pending with the user).
+
+### HUD copy
+
+The user decided to **duplicate** the HUD on the companion screen, leaving the game's own HUD untouched (`docs/candidates.md` in the core repo, "Companion HUD (user, 2026-12-19)"). This is a recorded exception to the ADR 0012 amendment 3 ("move, don't duplicate", `docs/adr/0012-companion-style-and-spoiler-rules.md`): **ZeroRanger is the recorded exception**. Nothing in the game's drawing is patched; the values are read from the running game through the host queries of patches 0007 and 0011, about every 160 ms:
+
+| Line | Source | Shown when |
+|---|---|---|
+| `LIVES n` | `global.player_lives[0]`; 2 in dream stages (`global.dreaming > 0`) | `controller_hud` exists and `global.entry_one == 1`; a negative count only if `global.determination == 1` (as the HUD) |
+| `BOMBS n` | `controller_hud.bombs` | as lives |
+| `MULTIPLIER xN` | `global.multiplier_one` | `controller_hud` exists |
+| `TIME m:ss.cc` | `global.timer_wave` (s), `global.timer_wave_frames` (the HUD's own formula) | `controller_hud` exists and `global.timer_wave_goal > 0` |
+
+Score is not drawn by this HUD, so it is not read. The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
 
 ### TATE controls
 
@@ -45,6 +59,8 @@ Naming describes the **device**. **ROTATE RIGHT** = you turned the handheld cloc
 | device-down | game left | game right |
 | face button south / east / west / north | acts as X / A / Y / B | acts as B / Y / A / X |
 
+A fourth mode, **upside down** (both axes inverted, face buttons and D-pad by opposite position), is reached only by following the game when it is set to 180; the manual toggle stays off / left / right.
+
 - Both sticks are turned and the one pushed further drives the game's left stick (ZeroRanger reads only the left stick), so the right stick works as the movement stick when held sideways. The right stick is also passed on turned.
 - Shoulders, triggers, Start and Select are not positional and are not changed.
 - The rotation is applied in the app's input layer (`RotatingGamepadSink`, between `GamepadRouter` and the runner), with pure math in `core/ControlRotation.kt` (no Android or engine types, so core can absorb it). Changing the mode releases held buttons so none sticks.
@@ -55,7 +71,7 @@ Naming describes the **device**. **ROTATE RIGHT** = you turned the handheld cloc
 When on, the rotation follows the game's own screen-orientation setting and the toggle is locked (dimmed, with a "following" note).
 
 - **Where the game stores it:** the global `global.tate_angle` (0, 90, 180 or 270; `change_orientation` cycles it, saved as `tate_angle` in the `[screen]` section of `SAVEDATA/SETUP2-2.zr`, loaded by `setup_open_ini` after the first-boot question). The app reads the live global each 10 frames through the new host query `peekGlobalReal` (patch 0011); no file parsing.
-- **Mapping:** the game draws `application_surface` with `draw_surface_ext(..., tate_angle, ...)`, GameMaker angles turn counter-clockwise, so 90 means the picture is turned counter-clockwise and you hold the device **clockwise**: 90 = ROTATE RIGHT, 270 = ROTATE LEFT, 0 and 180 = OFF. The sign is derived from the code and not yet checked on hardware (test step 7). 180 (upside down) has no matching toggle and gives OFF.
+- **Mapping:** the game draws `application_surface` with `draw_surface_ext(..., tate_angle, ...)`, GameMaker angles turn counter-clockwise, so 90 means the picture is turned counter-clockwise and you hold the device **clockwise**: 90 = ROTATE RIGHT, 270 = ROTATE LEFT, 180 = upside down (controls inverted), 0 = OFF. The sign is derived from the code and not yet checked on hardware (test step 6).
 - The game renders the rotation itself, so the main display is never rotated by the app.
 
 ## Game globals found (no companion use yet)
@@ -81,6 +97,7 @@ A debuggable build accepts `adb shell am start -n io.github.twinportgames.zerora
 ## Verified on the Retroid Pocket Duo (2026-12-19)
 
 - Install, import of the user's own files (84 files, 137 MB, size and MD5 on the SD card), launch, rendering of the game on display 0, the companion on display 2 (screenshot above), the "following" state of the companion, quit and relaunch.
+- The HUD block, the upside-down mode and the new probes were built and unit tested, not seen in a stage.
 - The game boots to its own first-boot screen ("Do you wish to stay in full screen?"). The title needs a button press, which was not injected.
 - 58 unit tests pass (`ControlRotationTest`, `RotatingGamepadSinkTest`, import and MD5, `StaleSettings`, settings).
 
@@ -95,10 +112,11 @@ The Duo's state was reset (fresh start, game files kept).
 3. In the game's options, set the screen orientation (the game's own "rotate" entry in Screen) to turn the picture; hold the Duo sideways.
 4. On display 2 tap **ROTATE RIGHT** (device turned clockwise) or **ROTATE LEFT**. The left thumb should move the ship with the right stick (rotate right), or any stick/D-pad; direction must match the picture. If it is mirrored, say so.
 5. With ROTATE RIGHT, check the face buttons: the button now at the bottom should act as the game's A (the physical east button), the one on the right as B. Note which button does what and tell me if it differs.
-6. Back menu (Android Back) > Settings > **CONTROLS FOLLOW SCREEN ROTATION: ON**. The toggle on display 2 dims. Turn the game's orientation to 90, then 270: the toggle should show ROTATE RIGHT, then ROTATE LEFT, and the controls should follow. At 0 and 180 it should show OFF. `adb logcat -s ZeroRanger` prints `game screen angle (global.tate_angle) = ...` whenever it changes.
+6. Back menu (Android Back) > Settings > **CONTROLS FOLLOW SCREEN ROTATION: ON**. The toggle on display 2 dims. Turn the game's orientation to 90, then 270: the toggle should show ROTATE RIGHT, then ROTATE LEFT, and the controls should follow. At 0 it should show OFF; at 180 the hint says "(upside down)" and up/down and left/right are inverted. `adb logcat -s ZeroRanger` prints `game screen angle (global.tate_angle) = ...` whenever it changes.
 7. Single screen (unplug or disable display 2): CONTROLS tab at the top right opens the same toggle.
 8. Back menu > Save export, then launcher IMPORT SAVES. Quit to launcher, Play again.
-9. Crash check: play several stages. Patch 0012 fixes the `object_is_ancestor` crash found in the first play session; tell me about any other crash.
+9. HUD: in a stage the companion lists LIVES, BOMBS, MULTIPLIER and (while the wave clock runs) TIME; compare with the game's HUD and tell me any value that differs. At the title and in menus the block must be empty.
+10. Crash check: play several stages. Patch 0012 fixes the `object_is_ancestor` crash found in the first play session; tell me about any other crash.
 
 ## Test state backups
 
@@ -106,5 +124,5 @@ Test data written to the Duo during development was copied off with `run-as` and
 
 ## Open questions
 
-- **HUD copy and weapon list on the companion.** Requested after this task started; they duplicate what the main screen shows, which ADR 0012's amendment 3 (`docs/adr/0012-companion-style-and-spoiler-rules.md`, "move, don't duplicate") says to decide per case with the user. They are not built; see "Game globals found". The weapon list also cannot use the game's names, as none exist in the HUD.
-- Upside-down (180) has no toggle entry; "follow" treats it as OFF.
+- **Weapon list:** not built. Ownership is `global.gunb/gunc/gund_one` (current loadout, see "Game globals found") but the HUD draws icons and no names exist; the options go to the user.
+- The multiplier format (`x4`, one decimal when fractional) and the bombs reading (`controller_hud.bombs`, assumed to be player one's) come from the disassembly and are unchecked in a stage.

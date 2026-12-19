@@ -41,6 +41,9 @@ object ButterscotchNative {
     /** NaN when the global does not exist or is not a number. */
     external fun peekGlobalReal(varName: String): Double
 
+    /** NaN when the global does not exist, is not an array, or the element is not a number. */
+    external fun peekGlobalArrayReal(varName: String, index: Int): Double
+
     /** NaN when the object has no live instance or the variable does not exist or is not a number. */
     external fun peekObjectReal(objectName: String, varName: String): Double
 

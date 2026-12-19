@@ -123,7 +123,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         StaleSettings.clean(paths.activeSlotDir)
         val r = RunnerHost(
             File(manifest.dir, "data.win").path, paths.activeSlotDir.path, paths.logFile.path,
-            ZrProbes.GLOBALS, ZrProbes.OBJECT_VARS, ZrProbes.PRESENCE, this,
+            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.PRESENCE, this,
         )
         runner = r
         rotatingSink = RotatingGamepadSink(r).also { it.setRotation(settings.controlRotation) }
