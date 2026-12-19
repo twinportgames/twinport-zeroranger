@@ -1,0 +1,97 @@
+package io.github.twinportgames.zeroranger
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import io.github.twinportgames.core.ControlRotation
+import io.github.twinportgames.core.DitherBar
+import io.github.twinportgames.core.PixelButton
+import io.github.twinportgames.core.PixelLabel
+import io.github.twinportgames.core.PixelStyle
+import io.github.twinportgames.zeroranger.engine.RunnerSnapshot
+
+/** What the companion screen may ask of the game activity. */
+interface CompanionHost {
+    /** True on the roomy companion screen, false in the narrow single-screen drawer. */
+    val wide: Boolean
+    fun pressPause()
+    fun fpsEnabled(): Boolean
+    fun setFpsEnabled(enabled: Boolean)
+    /** The rotation in force right now (the toggle, or the game's own orientation while "follow" is on). */
+    fun rotation(): ControlRotation
+    fun setRotation(mode: ControlRotation)
+    /** True while the rotation follows the game's own orientation setting, so the toggle is locked. */
+    fun followsGame(): Boolean
+}
+
+/** The look of the companion: ZeroRanger's dark field with its fire-orange accent (ADR 0012). Colours are our own. */
+object ZrStyle {
+    fun create(density: Float) = PixelStyle(0xFF0A0A12.toInt(), 0xFFF2F2F2.toInt(), Math.round(density * 1.5f).coerceAtLeast(2), 0xFFFF5A1F.toInt())
+}
+
+/**
+ * The companion screen (touch-only, ADR 0015). v0.1: the TATE controls toggle (off, rotate left, rotate right), a touch PAUSE
+ * button and an FPS toggle.
+ */
+class ZrCompanion(context: Context, private val host: CompanionHost) {
+    private val density = context.resources.displayMetrics.density
+    private val style = ZrStyle.create(density)
+    private val root = FrameLayout(context)
+
+    private val heading = PixelLabel(context, { "TATE CONTROLS" }, 3)
+    private val hint = PixelLabel(context, {
+        if (host.followsGame()) "FOLLOWING THE GAME'S SCREEN ROTATION" else "TURN THE HANDHELD AND PICK THE SIDE"
+    }, 1)
+    private val choices = ControlRotation.entries.map { mode ->
+        PixelButton(context, { mode.label.uppercase() }) { if (!host.followsGame()) { host.setRotation(mode); refreshText() } }.also { it.textScale = 2 }
+    }
+    private val pauseButton = PixelButton(context, { "PAUSE" }) { host.pressPause() }.also { it.textScale = 3 }
+    private val fpsButton = PixelButton(context, { if (host.fpsEnabled()) "FPS: ON" else "FPS: OFF" }) { host.setFpsEnabled(!host.fpsEnabled()); refreshText() }.also { it.textScale = 2 }
+    private val fpsLabel = PixelLabel(context, { if (host.fpsEnabled()) "$fps FPS" else "" }, 1)
+    private var fps = 0
+
+    val view: View get() = root
+
+    init {
+        val pad = (14 * density).toInt()
+        fun cell(weight: Float = 1f) = LinearLayout.LayoutParams(0, (56 * density).toInt(), weight).apply { setMargins(pad / 2, 0, pad / 2, 0) }
+        val bar = DitherBar(context); val bar2 = DitherBar(context)
+        val row = LinearLayout(context).apply { choices.forEach { addView(it, cell()) } }
+        val row2 = LinearLayout(context).apply { addView(pauseButton, cell(1.4f)); addView(fpsButton, cell()) }
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            addView(heading, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad / 2 })
+            addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = pad })
+            addView(hint, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = pad })
+            addView(if (host.wide) row else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; choices.forEach { addView(it, LinearLayout.LayoutParams(-1, (56 * density).toInt()).apply { bottomMargin = pad / 2 }) } }, LinearLayout.LayoutParams(-1, -2))
+            addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(fpsLabel, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+            addView(bar2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pad / 2; bottomMargin = pad / 2 })
+            addView(row2, LinearLayout.LayoutParams(-1, -2))
+        }
+        root.addView(col, FrameLayout.LayoutParams(-1, -1))
+        root.setBackgroundColor(style.bg)
+        listOf<(PixelStyle) -> Unit>(heading::applyStyle, hint::applyStyle, fpsLabel::applyStyle, pauseButton::applyStyle, fpsButton::applyStyle, bar::applyStyle, bar2::applyStyle)
+            .forEach { it(style) }
+        choices.forEach { it.applyStyle(style) }
+        refreshText()
+    }
+
+    /** Called about every 400 ms with the latest values the render thread published. */
+    fun onSnapshot(s: RunnerSnapshot) {
+        fps = s.fps
+        refreshText()
+    }
+
+    /** The chosen mode is highlighted; while the game's orientation drives it the buttons dim. */
+    fun refreshText() {
+        val current = host.rotation(); val locked = host.followsGame()
+        choices.forEachIndexed { i, b -> b.filled = ControlRotation.entries[i] == current; b.alpha = if (locked) 0.5f else 1f; b.update() }
+        hint.update(); fpsLabel.update(); fpsButton.update()
+    }
+
+    fun setTouchButtonsVisible(visible: Boolean) { pauseButton.visibility = if (visible) View.VISIBLE else View.INVISIBLE }
+}
