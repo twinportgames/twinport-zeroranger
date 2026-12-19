@@ -318,20 +318,20 @@ class StaleSettingsTest {
 class ZrHudTest {
     private val nan = Double.NaN
     private fun read(
-        present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0, det: Double = 0.0, lives: Double = 3.0, bombs: Double = 2.0,
+        present: Boolean = true, entry: Double = 1.0, dreaming: Double = 0.0, det: Double = 0.0, lives: Double = 3.0,
         multi: Double = 4.0, goal: Double = 60.0, secs: Double = 75.0, frames: Double = 30.0,
-    ) = ZrHud.read(present, entry, dreaming, det, lives, bombs, multi, goal, secs, frames)
+    ) = ZrHud.read(present, entry, dreaming, det, lives, multi, goal, secs, frames)
 
     @Test fun nothingShowsWithoutTheHudObject() { assertNull(read(present = false)) }
 
-    @Test fun aStageShowsLivesBombsMultiplierAndClock() {
+    @Test fun aStageShowsLivesMultiplierAndClock() {
         val v = read()!!
-        assertEquals(3, v.lives); assertEquals(2, v.bombs); assertEquals("x4", v.multiplier); assertEquals("1:15.50", v.clock)
+        assertEquals(3, v.lives); assertEquals("x4", v.multiplier); assertEquals("1:15.50", v.clock)
     }
 
     @Test fun playerOneValuesNeedPlayerOneToBeIn() {
         val v = read(entry = 0.0)!!
-        assertNull(v.lives); assertNull(v.bombs); assertEquals("x4", v.multiplier)
+        assertNull(v.lives); assertEquals("x4", v.multiplier)
     }
 
     @Test fun dreamStagesAlwaysDrawTwoLives() { assertEquals(2, read(dreaming = 1.0, lives = 0.0)!!.lives) }

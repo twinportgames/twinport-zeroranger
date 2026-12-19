@@ -58,7 +58,7 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
     private var fps = 0
 
     // The game's own HUD values, copied (see ZrHud). Hidden whenever the game's HUD is not on screen.
-    private val hudLabels = List(4) { i -> PixelLabel(context, { hudLines.getOrNull(i) ?: "" }, 3) }
+    private val hudLabels = List(3) { i -> PixelLabel(context, { hudLines.getOrNull(i) ?: "" }, 3) }
     private var hudLines: List<String> = emptyList()
     private val hudBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
@@ -100,7 +100,7 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
             if (c != style.accent) { style = PixelStyle(style.bg, style.fg, style.unit, c); skins.forEach { it(style) } }
         }
         hudLines = ZrProbes.hud(s)?.let { v ->
-            listOfNotNull(v.lives?.let { "LIVES $it" }, v.bombs?.let { "BOMBS $it" }, v.multiplier?.let { "MULTIPLIER $it" }, v.clock?.let { "TIME $it" })
+            listOfNotNull(v.lives?.let { "LIVES $it" }, v.multiplier?.let { "MULTIPLIER $it" }, v.clock?.let { "TIME $it" })
         } ?: emptyList()
         hudLabels.forEach { it.update() }
         refreshText()

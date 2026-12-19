@@ -22,7 +22,8 @@ object ZrProbes {
     /** global.tate_angle is the game's own screen orientation (0, 90, 180 or 270). The rest feed the game's HUD (see [ZrHud]). */
     val GLOBALS = listOf("tate_angle", "multiplier_one", "timer_wave", "timer_wave_frames", "timer_wave_goal", "entry_one", "dreaming", "determination", "fb_fire")
     val ARRAYS = listOf(ArrayProbe("player_lives", 0))
-    val OBJECT_VARS = listOf(ObjectVarProbe("controller_hud", "bombs"))
+    /** None needed now: the HUD's bombs live in an array of controller_dream (dream stages only), which no host query reads. */
+    val OBJECT_VARS = emptyList<ObjectVarProbe>()
     /** controller_hud is the object that draws the HUD; no instance means no stage, so the companion shows nothing. */
     val PRESENCE = listOf("controller_hud")
 
@@ -41,7 +42,7 @@ object ZrProbes {
         return ZrHud.read(
             hudPresent = (s.presence.getOrNull(0) ?: 0) > 0,
             entryOne = g(ENTRY_ONE), dreaming = g(DREAMING), determination = g(DETERMINATION),
-            lives = s.arrays.getOrNull(0) ?: Double.NaN, bombs = s.objectVars.getOrNull(0) ?: Double.NaN,
+            lives = s.arrays.getOrNull(0) ?: Double.NaN,
             multiplier = g(MULTIPLIER), timerGoal = g(TIMER_GOAL), timerSeconds = g(TIMER_WAVE), timerFrames = g(TIMER_FRAMES),
         )
     }

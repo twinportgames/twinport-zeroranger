@@ -31,7 +31,7 @@ Saves live in the app's private storage. **EXPORT SAVES** / **IMPORT SAVES** (la
 A `Presentation` on display 2 (`FLAG_NOT_FOCUSABLE`, touch only, ADR 0015) in ZeroRanger's dark field with its fire-orange accent and our own 5x7 pixel font (ADR 0012). Screenshot: `docs/companion-tate-toggle.png`.
 
 - **TATE controls toggle:** OFF / ROTATE LEFT / ROTATE RIGHT, plus a touch PAUSE button and an FPS toggle.
-- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `BOMBS`, `MULTIPLIER` and `TIME` lines. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
+- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `MULTIPLIER` and `TIME` lines. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
 - No weapon list: the game's HUD draws weapons as icons and has no names to copy (decision pending with the user).
 
 ### HUD copy
@@ -41,11 +41,10 @@ The user decided to **duplicate** the HUD on the companion screen, leaving the g
 | Line | Source | Shown when |
 |---|---|---|
 | `LIVES n` | `global.player_lives[0]`; 2 in dream stages (`global.dreaming > 0`) | `controller_hud` exists and `global.entry_one == 1`; a negative count only if `global.determination == 1` (as the HUD) |
-| `BOMBS n` | `controller_hud.bombs` | as lives |
 | `MULTIPLIER xN` | `global.multiplier_one` | `controller_hud` exists |
 | `TIME m:ss.cc` | `global.timer_wave` (s), `global.timer_wave_frames` (the HUD's own formula) | `controller_hud` exists and `global.timer_wave_goal > 0` |
 
-Score is not drawn by this HUD, so it is not read. The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
+Score is not drawn by this HUD, so it is not read. **Bombs are not copied:** the HUD draws them only in dream stages, from an array in `controller_dream`, which no host query reads (an earlier build read `controller_hud.bombs` by mistake; removed). The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
 
 ### TATE controls
 
@@ -78,7 +77,7 @@ When on, the rotation follows the game's own screen-orientation setting and the 
 
 From the disassembly of the pinned build (`data.win` md5 `35b81746574fc70dfc6cc1b5665cfd67`), for a possible HUD copy:
 
-- HUD object `controller_hud`, draws via `draw_hud_part(0 or 1)`: lives from `global.player_lives[0]` (shown as ship icons while `global.entry_one == 1`; dream stages force 2), bombs from `controller_hud.bombs`, the wave clock from `global.timer_wave` (seconds), `timer_wave_frames` and `time_bonus`, only while `global.timer_wave_goal > 0`, and the multiplier from `global.multiplier_one` through `draw_multiplier`. Score and best score are `global.score_one` and `global.hiscore_one`, but this HUD code does not draw them as text.
+- HUD object `controller_hud`, draws via `draw_hud_part(0 or 1)`: lives from `global.player_lives[0]` (shown as ship icons while `global.entry_one == 1`; dream stages force 2), the wave clock from `global.timer_wave` (seconds), `timer_wave_frames` and `time_bonus`, only while `global.timer_wave_goal > 0`, and the multiplier from `global.multiplier_one` through `draw_multiplier`. Score and best score are `global.score_one` and `global.hiscore_one`, but this HUD code does not draw them as text.
 - Weapons: `global.gunb_one`, `gunc_one`, `gund_one` (values 1 or 2 per slot, `has_weapon(player, 0..5)`; the same for player two). They describe the **current loadout**, are ignored while `global.dreaming > 0`, and the game shows them as icons with **no name strings** anywhere in the HUD code.
 
 ## Building
@@ -115,7 +114,7 @@ The Duo's state was reset (fresh start, game files kept).
 6. Back menu (Android Back) > Settings > **CONTROLS FOLLOW SCREEN ROTATION: ON**. The toggle on display 2 dims. Turn the game's orientation to 90, then 270: the toggle should show ROTATE RIGHT, then ROTATE LEFT, and the controls should follow. At 0 it should show OFF; at 180 the hint says "(upside down)" and up/down and left/right are inverted. `adb logcat -s ZeroRanger` prints `game screen angle (global.tate_angle) = ...` whenever it changes.
 7. Single screen (unplug or disable display 2): CONTROLS tab at the top right opens the same toggle.
 8. Back menu > Save export, then launcher IMPORT SAVES. Quit to launcher, Play again.
-9. HUD: in a stage the companion lists LIVES, BOMBS, MULTIPLIER and (while the wave clock runs) TIME; compare with the game's HUD and tell me any value that differs. At the title and in menus the block must be empty.
+9. HUD: in a stage the companion lists LIVES, MULTIPLIER and (while the wave clock runs) TIME; compare with the game's HUD and tell me any value that differs. At the title and in menus the block must be empty.
 10. Crash check: play several stages. Patch 0012 fixes the `object_is_ancestor` crash found in the first play session; tell me about any other crash.
 
 ## Test state backups
@@ -125,4 +124,5 @@ Test data written to the Duo during development was copied off with `run-as` and
 ## Open questions
 
 - **Weapon list:** not built. Ownership is `global.gunb/gunc/gund_one` (current loadout, see "Game globals found") but the HUD draws icons and no names exist; the options go to the user.
-- The multiplier format (`x4`, one decimal when fractional) and the bombs reading (`controller_hud.bombs`, assumed to be player one's) come from the disassembly and are unchecked in a stage.
+- The multiplier format (`x4`, one decimal when fractional) comes from the disassembly and is unchecked in a stage.
+- **Weapon icons** (asked for after the HUD copy): not built. `controller_hud` / `draw_hud_part` draw no per-weapon icons (only a ship icon, the form gauge, lives, and bombs in dream stages). Weapon sprites are drawn by `pone_equipment` (on the ship), `powerup_image` (pickups, sprites 1026 and 1063-1065) and `gameover_results` (results screen); the user picks the source.
