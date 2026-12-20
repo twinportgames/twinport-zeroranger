@@ -101,7 +101,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
             override fun pressPause() = this@GameActivity.pressPause()
             override fun fpsEnabled() = settings.fpsCounter
             override fun setFpsEnabled(enabled: Boolean) { settings.fpsCounter = enabled }
-            override fun weaponIcon(weapon: Int) = this@GameActivity.weaponIcon(weapon)
         }
     }
 
@@ -124,6 +123,8 @@ class GameActivity : Activity(), RunnerHost.Listener {
             ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, this,
         )
         runner = r
+        // The companion's art (weapon icons, fonts, emblem) is read from the user's own data.win, off the render thread; nothing is stored.
+        ZrArtStore.ensure(File(manifest.dir, "data.win").path) { runOnUiThread { companion?.refreshArt() } }
         rotatingSink = RotatingGamepadSink(r)
         router = GamepadRouter(rotatingSink!!)
         dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -172,16 +173,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private fun applyRotation() {
         rotatingSink?.setRotation(ControlRotation.forGameAngle(gameAngle))
         companion?.setAngle(gameAngle)
-    }
-
-    private val weaponIcons = HashMap<Int, android.graphics.Bitmap>()
-
-    /** Builds (once) the bitmap of a weapon's pickup icon from the game's own data; nothing is saved. */
-    private fun weaponIcon(weapon: Int): android.graphics.Bitmap? {
-        weaponIcons[weapon]?.let { return it }
-        val bytes = runner?.spriteFrameRgba(ZrWeapons.ICON_SPRITE, ZrWeapons.iconFrame(weapon)) ?: return null
-        val (w, h, px) = ZrWeapons.decode(bytes) ?: return null
-        return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).also { weaponIcons[weapon] = it }
     }
 
     // ---- companion screen ----

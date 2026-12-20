@@ -25,7 +25,7 @@ object ZrProbes {
 
     /** global.tate_angle is the game's own screen orientation (0, 90, 180 or 270). The rest feed the game's HUD (see [ZrHud]). */
     val GLOBALS = listOf("tate_angle", "multiplier_one", "timer_wave", "timer_wave_frames", "timer_wave_goal", "entry_one", "dreaming", "determination", "fb_fire", "gunb_one", "gunc_one", "gund_one")
-    val ARRAYS = listOf(ArrayProbe("player_lives", 0))
+    val ARRAYS = listOf(ArrayProbe("player_lives", 0), ArrayProbe("player_ship", 0))
     val OBJECT_VARS = emptyList<ObjectVarProbe>()
     /** The HUD draws bombs only in dream stages, from controller_dream.bombs[0]. */
     val OBJECT_ARRAYS = listOf(ObjectArrayProbe("controller_dream", "bombs", 0))
@@ -50,6 +50,16 @@ object ZrProbes {
             lives = s.arrays.getOrNull(0) ?: Double.NaN, bombs = s.objectArrays.getOrNull(0) ?: Double.NaN,
             multiplier = g(MULTIPLIER), timerGoal = g(TIMER_GOAL), timerSeconds = g(TIMER_WAVE), timerFrames = g(TIMER_FRAMES),
         )
+    }
+
+    /**
+     * The ship player one chose: global.player_ship[0] is 1 or more (the game's own HUD draws frame player_ship - 1 of spr_player_icons, draw_hud_part),
+     * set on the start menu. Shown only while the HUD exists, i.e. once the game has shown the choice. Null otherwise. Returns the icon frame.
+     */
+    fun ship(s: RunnerSnapshot): Int? {
+        if ((s.presence.getOrNull(0) ?: 0) <= 0) return null
+        val v = s.arrays.getOrNull(1) ?: return null
+        return if (!v.isNaN() && v >= 1 && v <= 7) v.toInt() - 1 else null
     }
 
     /** The weapon ids (0..5) player one owns, in the order the game numbers them; empty when the game's own rules hide them. */
