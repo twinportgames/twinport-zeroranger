@@ -11,7 +11,7 @@ object ZrCollectibles {
     /** [size] is the list size (NaN when unavailable) and [entries] its first values (NaN when not a number). Null when the game has no such list yet. */
     fun read(size: Double, entries: List<Double>): List<Boolean>? {
         if (size.isNaN() || size < 1) return null
-        val n = minOf(size.toInt(), SLOTS, entries.size)
-        return List(n) { entries[it] == 1.0 }
+        // Every stage has three slots; the game's list may hold fewer entries early on, and a slot it has not filled is simply not taken.
+        return List(SLOTS) { i -> i < size.toInt() && entries.getOrNull(i) == 1.0 }
     }
 }

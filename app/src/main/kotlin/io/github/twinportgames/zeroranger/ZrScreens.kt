@@ -107,12 +107,12 @@ object ZrScreens {
             val ry = my + 62
             if (shipIcon != null) { p.bitmap(shipIcon, x, ry + 2, ORANGE); x += shipIcon.width + 12 }
             for (b in weaponIcons) { p.bitmap(b, x, ry); x += 16 + gap }
-            // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in dark teal while not
+            // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in teal while not
             m.collectibles?.let { c ->
                 val step = 34; val ty = ry + 34
                 c.forEachIndexed { i, taken ->
                     val b = if (taken) art.bonus else art.bonusHide
-                    p.bitmap(b, cx + (i - (c.size - 1) / 2f).times(step).toInt() - b.width / 2, ty + (23 - b.height) / 2, if (taken) null else DTEAL)
+                    p.bitmap(b, cx + (i - (c.size - 1) / 2f).times(step).toInt() - b.width / 2, ty + (23 - b.height) / 2, if (taken) null else TEAL)
                 }
             }
         } else {

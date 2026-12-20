@@ -111,9 +111,10 @@ class ZrCollectiblesTest {
     @Test fun missingListOrValuesGiveNothingOrNotTaken() {
         assertNull(ZrCollectibles.read(Double.NaN, listOf(1.0, 1.0, 1.0)))
         assertNull(ZrCollectibles.read(0.0, emptyList()))
-        assertEquals(listOf(true, false), ZrCollectibles.read(2.0, listOf(1.0, Double.NaN, 1.0)).let { it?.take(2) })
+        assertEquals(listOf(true, false, false), ZrCollectibles.read(2.0, listOf(1.0, Double.NaN, 1.0)))
         assertEquals(3, ZrCollectibles.read(5.0, listOf(0.0, 0.0, 0.0, 0.0, 0.0))!!.size) // never more than three slots
-        assertEquals(1, ZrCollectibles.read(3.0, listOf(1.0))!!.size) // no more than the values read
+        assertEquals(listOf(true, false, false), ZrCollectibles.read(1.0, listOf(1.0, 1.0, 1.0))) // slots past the list's size are not taken
+        assertEquals(listOf(true, false, false), ZrCollectibles.read(3.0, listOf(1.0))) // unread values count as not taken
     }
 }
 
