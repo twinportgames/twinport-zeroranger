@@ -59,6 +59,11 @@ class LauncherActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         main = LauncherView()
         setContentView(main)
+        window.setDecorFitsSystemWindows(false)
+        window.insetsController?.let {
+            it.hide(android.view.WindowInsets.Type.systemBars())
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
         refresh()
         // Only the first intent of this process: an activity recreated later must not replay the debug extras.
         if (!debugIntentHandled) { debugIntentHandled = true; handleDebugImport(intent) }
