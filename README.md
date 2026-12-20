@@ -22,16 +22,16 @@ Saves live in the app's private storage. **EXPORT SAVES** / **IMPORT SAVES** (la
 
 - **Controller:** fed to the game as a real gamepad through Butterscotch's `GamepadRouter` (ADR 0014). No key translation.
 - **Back button** (Android Back only) opens the in-app menu: Resume, Settings, Save export, Quit to launcher. Controller buttons, Select included, always go to the game (ADR 0015).
-- **Settings** (launcher and in-game menu): *Touch controls* Auto/On/Off (the touch PAUSE button), *FPS counter*, *Controls follow screen rotation* (default off).
+- **Settings** (launcher and in-game menu): *Touch controls* Auto/On/Off (the touch PAUSE button), *FPS counter*. There is no rotation setting: the controller mapping and the companion screen both follow the game's own screen rotation.
 - **Single screen:** everything works with one display. The companion is a drawer opened with the CONTROLS tab at the top right.
 - ZeroRanger is a vertical shooter drawn 320x480; on a landscape screen it is shown pillarboxed.
 
 ## Companion screen (v0.1)
 
-A `Presentation` on display 2 (`FLAG_NOT_FOCUSABLE`, touch only, ADR 0015) in ZeroRanger's dark field with its fire-orange accent and our own 5x7 pixel font (ADR 0012). Screenshot: `docs/companion-tate-toggle.png`.
+A `Presentation` on display 2 (`FLAG_NOT_FOCUSABLE`, touch only, ADR 0015) in ZeroRanger's dark field with its fire-orange accent and our own 5x7 pixel font (ADR 0012).
 
-- **TATE controls toggle:** OFF / ROTATE LEFT / ROTATE RIGHT, plus a touch PAUSE button and an FPS toggle.
-- **HUD copy** (below the toggle): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `BOMBS` (dream stages), `MULTIPLIER` and `TIME` lines, with the owned weapons' icons. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
+- **Turns with the game:** on the companion display the whole screen is turned to match the game's own screen rotation (`tate_angle`, 0, 90, 180 or 270, read live). At 90 and 270 it is laid out on a portrait canvas with PAUSE and FPS stacked; at 180 it is upside down. It also has a touch PAUSE button and an FPS toggle. The single-screen drawer stays upright.
+- **HUD copy** (below the title): the values ZeroRanger's own HUD draws, duplicated, in `LIVES`, `BOMBS` (dream stages), `MULTIPLIER` and `TIME` lines, with the owned weapons' icons. Hidden whenever no `controller_hud` instance exists (title, menus, cutscenes). The accent colour follows the game's `global.fb_fire`. See "HUD copy" for what is read.
 - **Weapon icons** (see "Weapon icons").
 
 ### HUD copy
@@ -68,16 +68,16 @@ Naming describes the **device**. **ROTATE RIGHT** = you turned the handheld cloc
 | device-down | game left | game right |
 | face button south / east / west / north | acts as X / A / Y / B | acts as B / Y / A / X |
 
-A fourth mode, **upside down** (both axes inverted, face buttons and D-pad by opposite position), is reached only by following the game when it is set to 180; the manual toggle stays off / left / right.
+A fourth mode, **upside down** (both axes inverted, face buttons and D-pad by opposite position), is used when the game is set to 180.
 
 - Both sticks are turned and the one pushed further drives the game's left stick (ZeroRanger reads only the left stick), so the right stick works as the movement stick when held sideways. The right stick is also passed on turned.
 - Shoulders, triggers, Start and Select are not positional and are not changed.
 - The rotation is applied in the app's input layer (`RotatingGamepadSink`, between `GamepadRouter` and the runner), with pure math in `core/ControlRotation.kt` (no Android or engine types, so core can absorb it). Changing the mode releases held buttons so none sticks.
 - The face buttons assume Android's `BUTTON_A/B/X/Y` are the south/east/west/north buttons of the Duo. That is unconfirmed on this hardware (see test step 6).
 
-### Setting "Controls follow screen rotation" (default off)
+### Following the game's screen rotation (always on)
 
-When on, the rotation follows the game's own screen-orientation setting and the toggle is locked (dimmed, with a "following" note).
+The controller rotation and the companion's turn follow the game's own screen-orientation setting; there is no toggle and no manual mode.
 
 - **Where the game stores it:** the global `global.tate_angle` (0, 90, 180 or 270; `change_orientation` cycles it, saved as `tate_angle` in the `[screen]` section of `SAVEDATA/SETUP2-2.zr`, loaded by `setup_open_ini` after the first-boot question). The app reads the live global each 10 frames through the new host query `peekGlobalReal` (patch 0011); no file parsing.
 - **Mapping:** the game draws `application_surface` with `draw_surface_ext(..., tate_angle, ...)`, GameMaker angles turn counter-clockwise, so 90 means the picture is turned counter-clockwise and you hold the device **clockwise**: 90 = ROTATE RIGHT, 270 = ROTATE LEFT, 180 = upside down (controls inverted), 0 = OFF. The sign is derived from the code and not yet checked on hardware (test step 6).
@@ -117,12 +117,12 @@ A debuggable build accepts `adb shell am start -n io.github.twinportgames.zerora
 The Duo's state was reset (fresh start, game files kept).
 
 1. Open the app, tap PLAY. Answer the first-boot question (YES or NO), enter a name, reach the title. Check the title and menus: D-pad moves the cursor, A confirms, B backs out; the left stick untouched does nothing.
-2. Start a stage. With the toggle OFF the ship moves with the D-pad and left stick; the face buttons fire, bomb and focus as ZeroRanger's defaults say.
+2. Start a stage. At rotation 0 the ship moves with the D-pad and left stick; the face buttons fire, bomb and focus as ZeroRanger's defaults say.
 3. In the game's options, set the screen orientation (the game's own "rotate" entry in Screen) to turn the picture; hold the Duo sideways.
-4. On display 2 tap **ROTATE RIGHT** (device turned clockwise) or **ROTATE LEFT**. The left thumb should move the ship with the right stick (rotate right), or any stick/D-pad; direction must match the picture. If it is mirrored, say so.
-5. With ROTATE RIGHT, check the face buttons: the button now at the bottom should act as the game's A (the physical east button), the one on the right as B. Note which button does what and tell me if it differs.
-6. Back menu (Android Back) > Settings > **CONTROLS FOLLOW SCREEN ROTATION: ON**. The toggle on display 2 dims. Turn the game's orientation to 90, then 270: the toggle should show ROTATE RIGHT, then ROTATE LEFT, and the controls should follow. At 0 it should show OFF; at 180 the hint says "(upside down)" and up/down and left/right are inverted. `adb logcat -s ZeroRanger` prints `game screen angle (global.tate_angle) = ...` whenever it changes.
-7. Single screen (unplug or disable display 2): CONTROLS tab at the top right opens the same toggle.
+4. The companion on display 2 turns with the picture (90: portrait, stacked PAUSE and FPS; 180: upside down). The left thumb should move the ship with the right stick at 90; direction must match the picture. If it is mirrored, say so.
+5. At 90, check the face buttons: the button now at the bottom should act as the game's A (the physical east button), the one on the right as B. Tell me if it differs.
+6. Turn the game's orientation to 270, then 180, then 0: the companion and the controls follow each time. `adb logcat -s ZeroRanger` prints `game screen angle (global.tate_angle) = ...` whenever it changes.
+7. Single screen (unplug or disable display 2): CONTROLS tab at the top right opens the same companion, upright.
 8. Back menu > Save export, then launcher IMPORT SAVES. Quit to launcher, Play again.
 9. HUD: in a stage the companion lists LIVES, MULTIPLIER and (while the wave clock runs) TIME; compare with the game's HUD and tell me any value that differs. At the title and in menus the block must be empty.
 10. Weapon icons: collect weapon pickups in a stage; the icon of each owned weapon appears under the HUD lines (at most three, one per slot), none before you own one, none in dream stages. Tell me if an icon does not match the pickup you took.

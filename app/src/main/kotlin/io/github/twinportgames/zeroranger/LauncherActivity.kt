@@ -102,7 +102,6 @@ class LauncherActivity : Activity() {
                 button({ "IMPORT SAVES" }) { pickSaveImport() }
                 button({ "TOUCH CONTROLS: ${settings.touchControls.label.uppercase()}" }) { settings.touchControls = settings.touchControls.next(); refresh() }
                 button({ "FPS COUNTER: ${if (settings.fpsCounter) "ON" else "OFF"}" }) { settings.fpsCounter = !settings.fpsCounter; refresh() }
-                button({ "CONTROLS FOLLOW SCREEN ROTATION: ${if (settings.followGameRotation) "ON" else "OFF"}" }) { settings.followGameRotation = !settings.followGameRotation; refresh() }
                 button({ "IMPORT AGAIN" }) { pickFolder() }
                 button({ if (confirmRemove) "TAP AGAIN: DELETE GAME DATA" else "REMOVE GAME DATA" }) { if (confirmRemove) removeData() else { confirmRemove = true; refresh() } }
             }

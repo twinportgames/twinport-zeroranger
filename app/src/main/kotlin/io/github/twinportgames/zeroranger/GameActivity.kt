@@ -84,10 +84,10 @@ class GameActivity : Activity(), RunnerHost.Listener {
         override fun run() {
             runner?.let { r ->
                 val snap = r.snapshot
-                // "Controls follow screen rotation": the game's own orientation drives the rotation (see applyRotation).
+                // The game's own screen orientation (global.tate_angle) drives the controller rotation and the companion's turn.
                 val angle = ZrProbes.tateAngle(snap.globals)
                 if (angle.toString() != lastLoggedAngle) { lastLoggedAngle = angle.toString(); Log.i("ZeroRanger", "game screen angle (global.tate_angle) = $angle") }
-                if (settings.followGameRotation) gameAngle = angle
+                gameAngle = angle
                 applyRotation()
                 companion?.onSnapshot(snap)
             }
@@ -101,9 +101,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
             override fun pressPause() = this@GameActivity.pressPause()
             override fun fpsEnabled() = settings.fpsCounter
             override fun setFpsEnabled(enabled: Boolean) { settings.fpsCounter = enabled }
-            override fun rotation() = rotatingSink?.rotation ?: ControlRotation.OFF
-            override fun setRotation(mode: ControlRotation) { settings.controlRotation = mode; applyRotation() }
-            override fun followsGame() = settings.followGameRotation
             override fun weaponIcon(weapon: Int) = this@GameActivity.weaponIcon(weapon)
         }
     }
@@ -127,7 +124,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
             ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, this,
         )
         runner = r
-        rotatingSink = RotatingGamepadSink(r).also { it.setRotation(settings.controlRotation) }
+        rotatingSink = RotatingGamepadSink(r)
         router = GamepadRouter(rotatingSink!!)
         dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -171,11 +168,10 @@ class GameActivity : Activity(), RunnerHost.Listener {
     override fun onGameExited() { runOnUiThread { finish() } }
     override fun onStartFailed() { runOnUiThread { Toast.makeText(this, "The game could not start. See logs/latest.log in the app folder.", Toast.LENGTH_LONG).show(); finish() } }
 
-    /** The rotation in force: the game's own orientation while "follow" is on, else the companion toggle. */
+    /** The controller rotation and the companion's turn both follow the game's own orientation. */
     private fun applyRotation() {
-        val mode = if (settings.followGameRotation) ControlRotation.forGameAngle(gameAngle) else settings.controlRotation
-        rotatingSink?.setRotation(mode)
-        companion?.refreshText()
+        rotatingSink?.setRotation(ControlRotation.forGameAngle(gameAngle))
+        companion?.setAngle(gameAngle)
     }
 
     private val weaponIcons = HashMap<Int, android.graphics.Bitmap>()
@@ -286,7 +282,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
             Page.SETTINGS -> menu.show("SETTINGS", listOf(
                 { "TOUCH CONTROLS: ${policy.mode.label.uppercase()}" },
                 { "FPS COUNTER: ${if (settings.fpsCounter) "ON" else "OFF"}" },
-                { "CONTROLS FOLLOW SCREEN ROTATION: ${if (settings.followGameRotation) "ON" else "OFF"}" },
                 { "BACK" },
             ))
         }
@@ -324,8 +319,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
             Page.SETTINGS -> when (index) {
                 0 -> { policy.mode = policy.mode.next(); settings.touchControls = policy.mode; companion?.setTouchButtonsVisible(policy.buttonsVisible); menu.refresh() }
                 1 -> { settings.fpsCounter = !settings.fpsCounter; menu.refresh() }
-                2 -> { settings.followGameRotation = !settings.followGameRotation; if (!settings.followGameRotation) gameAngle = Double.NaN; applyRotation(); menu.refresh() }
-                3 -> showPage(Page.MAIN)
+                2 -> showPage(Page.MAIN)
             }
         }
     }

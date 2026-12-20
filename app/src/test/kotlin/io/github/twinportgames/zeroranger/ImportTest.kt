@@ -270,20 +270,6 @@ class SettingsTest {
         store.putString("touch_controls", "junk")
         assertEquals(io.github.twinportgames.core.TouchControlsMode.AUTO, Settings(store).touchControls)
     }
-
-    @Test fun rotationDefaultsToOffAndFollowDefaultsToOff() {
-        val s = Settings(MapStore())
-        assertEquals(io.github.twinportgames.core.ControlRotation.OFF, s.controlRotation)
-        assertFalse(s.followGameRotation)
-    }
-
-    @Test fun rotationAndFollowPersist() {
-        val store = MapStore()
-        Settings(store).apply { controlRotation = io.github.twinportgames.core.ControlRotation.RIGHT; followGameRotation = true }
-        val again = Settings(store)
-        assertEquals(io.github.twinportgames.core.ControlRotation.RIGHT, again.controlRotation)
-        assertTrue(again.followGameRotation)
-    }
 }
 
 class StaleSettingsTest {
