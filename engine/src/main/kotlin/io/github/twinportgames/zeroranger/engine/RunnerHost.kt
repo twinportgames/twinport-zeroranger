@@ -11,6 +11,9 @@ import java.util.concurrent.Future
 /** One numeric element of a global 1D array. */
 data class ArrayProbe(val variableName: String, val index: Int)
 
+/** One numeric element of a ds_list held in a global (patch 0019). Index -1 reads the list's size. */
+data class ListProbe(val variableName: String, val index: Int)
+
 /** One numeric element of a 1D array in a self variable of an object's first live instance. */
 data class ObjectArrayProbe(val objectName: String, val variableName: String, val index: Int)
 
@@ -29,6 +32,7 @@ data class RunnerSnapshot(
     val objectVars: DoubleArray = DoubleArray(0),
     val objectArrays: DoubleArray = DoubleArray(0),
     val presence: IntArray = IntArray(0),
+    val lists: DoubleArray = DoubleArray(0),
 )
 
 /**
@@ -47,6 +51,7 @@ class RunnerHost(
     private val objectProbes: List<ObjectVarProbe> = emptyList(),
     private val objectArrayProbes: List<ObjectArrayProbe> = emptyList(),
     private val presenceObjects: List<String> = emptyList(),
+    private val listProbes: List<ListProbe> = emptyList(),
     private val listener: Listener,
 ) : GamepadSink {
     interface Listener {
@@ -197,6 +202,7 @@ class RunnerHost(
                                 DoubleArray(objectProbes.size) { i -> objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) } },
                                 DoubleArray(objectArrayProbes.size) { i -> objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) } },
                                 IntArray(presenceObjects.size) { ButterscotchNative.countObjectInstances(presenceObjects[it]) },
+                                DoubleArray(listProbes.size) { i -> listProbes[i].let { ButterscotchNative.peekGlobalListReal(it.variableName, it.index) } },
                             )
                         }
                         val hz = ButterscotchNative.getTargetFrameHz().toLong()

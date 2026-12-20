@@ -1,0 +1,121 @@
+From 6e19393da002e817ce2bd90070aef7798c55162b Mon Sep 17 00:00:00 2001
+From: twinport <noreply@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 21:42:29 +0100
+Subject: [PATCH] Host query: numeric ds_list element of a global, and by list
+ id (Twinport)
+
+The ZeroRanger companion reads global.bonuses (three collectibles). Index -1 gives the size. Covered by --selftest-saves.
+---
+ src/android/main.c   | 12 ++++++++++++
+ src/selftest_saves.c | 16 ++++++++++++++++
+ src/vm_builtins.c    | 23 +++++++++++++++++++++++
+ src/vm_builtins.h    |  2 ++
+ 4 files changed, 53 insertions(+)
+
+diff --git a/src/android/main.c b/src/android/main.c
+index 31635c8..7b63a70 100644
+--- a/src/android/main.c
++++ b/src/android/main.c
+@@ -212,6 +212,18 @@ JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalArrayReal)(JNIEnv* env, MAYBE_UNUSED
+     return result;
+ }
+ 
++// Twinport: one numeric element of a ds_list held in a global (index -1: the size); NaN when unavailable. Render thread only.
++JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalListReal)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jVar, jint index) {
++    Runner* runner = gRunner;
++    double result = 0.0 / 0.0;
++    if (runner == nullptr || runner->currentRoom == nullptr) return result;
++    const char* var = (*env)->GetStringUTFChars(env, jVar, nullptr);
++    double value = 0.0;
++    if (VMBuiltins_peekGlobalListReal(runner, var, index, &value)) result = value;
++    (*env)->ReleaseStringUTFChars(env, jVar, var);
++    return result;
++}
++
+ // Twinport: number of live instances of an object (0 when none). Render thread only.
+ // Twinport: a numeric global scalar (NaN when unavailable). Render thread only.
+ JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalReal)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jVar) {
+diff --git a/src/selftest_saves.c b/src/selftest_saves.c
+index f937136..f34711f 100644
+--- a/src/selftest_saves.c
++++ b/src/selftest_saves.c
+@@ -8,6 +8,7 @@
+ #include "log.h"
+ #include "rvalue.h"
+ #include "vm.h"
++#include "vm_builtins.h"
+ 
+ static int failures = 0;
+ static int checks = 0;
+@@ -109,6 +110,21 @@ int SelfTestSaves_run(Runner* runner) {
+     RValue gm2[5] = { grid, R(0), R(0), R(2), R(1) };
+     CHECK(RValue_toReal(call(runner, "ds_grid_get_max", gm2, 5)) == 7.0);
+ 
++    // ---- ds_list host query (patch 0019) ----
++    RValue lc[1] = { R(0) };
++    RValue lst = call(runner, "ds_list_create", lc, 0);
++    RValue la0[2] = { lst, R(0) }; RValue la1[2] = { lst, R(1) }; RValue la2[2] = { lst, S("not a number") };
++    call(runner, "ds_list_add", la0, 2); call(runner, "ds_list_add", la1, 2); call(runner, "ds_list_add", la2, 2);
++    double lv = -1.0;
++    CHECK(VMBuiltins_peekDsListReal(runner, RValue_toInt32(lst), -1, &lv) && lv == 3.0);
++    CHECK(VMBuiltins_peekDsListReal(runner, RValue_toInt32(lst), 0, &lv) && lv == 0.0);
++    CHECK(VMBuiltins_peekDsListReal(runner, RValue_toInt32(lst), 1, &lv) && lv == 1.0);
++    CHECK(!VMBuiltins_peekDsListReal(runner, RValue_toInt32(lst), 2, &lv)); // a string is not numeric
++    CHECK(!VMBuiltins_peekDsListReal(runner, RValue_toInt32(lst), 3, &lv)); // past the end
++    CHECK(!VMBuiltins_peekDsListReal(runner, 9999, 0, &lv)); // no such list
++    RValue ld[1] = { lst };
++    call(runner, "ds_list_destroy", ld, 1);
++
+     // ---- buffer_peek must not move the cursor ----
+     RValue bc[3] = { R(16), R(0), R(1) }; // size 16, buffer_fixed (0), alignment 1
+     RValue buf = call(runner, "buffer_create", bc, 3);
+diff --git a/src/vm_builtins.c b/src/vm_builtins.c
+index c20f724..3f99514 100644
+--- a/src/vm_builtins.c
++++ b/src/vm_builtins.c
+@@ -24813,6 +24813,29 @@ bool VMBuiltins_peekGlobalArrayReal(struct Runner* runner, const char* varName,
+     return true;
+ }
+ 
++// Host query (Twinport): one numeric element of a ds_list by list id; [index] -1 gives the list's size. Render thread only.
++bool VMBuiltins_peekDsListReal(struct Runner* runner, int32_t listId, int32_t index, double* out) {
++    DsList* list = dsListGet(runner, listId);
++    if (list == nullptr) return false;
++    if (index == -1) { *out = (double) arrlen(list->items); return true; }
++    if (0 > index || index >= (int32_t) arrlen(list->items)) return false;
++    RValue v = list->items[index];
++    if (v.type != RVALUE_REAL && v.type != RVALUE_INT32) return false;
++    *out = (double) RValue_toReal(v);
++    return true;
++}
++
++// Host query (Twinport): one numeric element of a ds_list held in a global variable (e.g. global.bonuses, ZeroRanger's three collectibles); [index] -1 gives the size. Render thread only.
++bool VMBuiltins_peekGlobalListReal(struct Runner* runner, const char* varName, int32_t index, double* out) {
++    if (runner == nullptr || runner->vmContext == nullptr || runner->vmContext->globalScopeInstance == nullptr) return false;
++    VMContext* ctx = runner->vmContext;
++    ptrdiff_t slot = shgeti(ctx->varNameMap, (char*) varName);
++    if (0 > slot) return false;
++    RValue* ref = IntRValueHashMap_findSlot(&((Instance*) ctx->globalScopeInstance)->selfVars, ctx->varNameMap[slot].value);
++    if (ref == nullptr || (ref->type != RVALUE_REAL && ref->type != RVALUE_INT32)) return false;
++    return VMBuiltins_peekDsListReal(runner, RValue_toInt32(*ref), index, out);
++}
++
+ // Host query (Twinport): a numeric global scalar (e.g. global.tate_angle). Render thread only.
+ bool VMBuiltins_peekGlobalReal(struct Runner* runner, const char* varName, double* out) {
+     if (runner == nullptr || runner->vmContext == nullptr || runner->vmContext->globalScopeInstance == nullptr) return false;
+diff --git a/src/vm_builtins.h b/src/vm_builtins.h
+index 96b5050..110beeb 100644
+--- a/src/vm_builtins.h
++++ b/src/vm_builtins.h
+@@ -296,6 +296,8 @@ void VMBuiltins_setVariable(VMContext* ctx, Instance* inst, int16_t builtinVarId
+ // Twinport host query: one numeric cell of a ds_grid held in a self variable of the first live instance of an object. Render thread only.
+ bool VMBuiltins_peekObjectGridCell(struct Runner* runner, const char* objectName, const char* varName, int32_t x, int32_t y, double* out);
+ 
++bool VMBuiltins_peekDsListReal(struct Runner* runner, int32_t listId, int32_t index, double* out);
++bool VMBuiltins_peekGlobalListReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+ bool VMBuiltins_peekGlobalArrayReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+ 
+ int32_t VMBuiltins_countObjectInstances(struct Runner* runner, const char* objectName);
+-- 
+2.50.1 (Apple Git-155)
+

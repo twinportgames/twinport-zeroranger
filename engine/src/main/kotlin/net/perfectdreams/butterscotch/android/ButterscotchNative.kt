@@ -41,6 +41,9 @@ object ButterscotchNative {
     /** NaN when the global does not exist or is not a number. */
     external fun peekGlobalReal(varName: String): Double
 
+    /** Patch 0019: one numeric element of a ds_list held in a global; index -1 gives the size. NaN when unavailable. */
+    external fun peekGlobalListReal(varName: String, index: Int): Double
+
     /** NaN when the global does not exist, is not an array, or the element is not a number. */
     external fun peekGlobalArrayReal(varName: String, index: Int): Double
 

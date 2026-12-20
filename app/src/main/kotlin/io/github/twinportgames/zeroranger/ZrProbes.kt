@@ -1,6 +1,7 @@
 package io.github.twinportgames.zeroranger
 
 import io.github.twinportgames.zeroranger.engine.ArrayProbe
+import io.github.twinportgames.zeroranger.engine.ListProbe
 import io.github.twinportgames.zeroranger.engine.ObjectArrayProbe
 import io.github.twinportgames.zeroranger.engine.ObjectVarProbe
 import io.github.twinportgames.zeroranger.engine.RunnerSnapshot
@@ -31,6 +32,8 @@ object ZrProbes {
     val OBJECT_ARRAYS = listOf(ObjectArrayProbe("controller_dream", "bombs", 0))
     /** controller_hud is the object that draws the HUD; no instance means no stage, so the companion shows nothing. */
     val PRESENCE = listOf("controller_hud")
+    /** global.bonuses is a ds_list of the stage's collectibles (0 not taken, 1 taken): its size, then entries 0 to 2 (host query, patch 0019). */
+    val LISTS = listOf(ListProbe("bonuses", -1), ListProbe("bonuses", 0), ListProbe("bonuses", 1), ListProbe("bonuses", 2))
 
     fun tateAngle(globals: DoubleArray): Double = globals.getOrNull(TATE_ANGLE) ?: Double.NaN
 
@@ -60,6 +63,12 @@ object ZrProbes {
         if ((s.presence.getOrNull(0) ?: 0) <= 0) return null
         val v = s.arrays.getOrNull(1) ?: return null
         return if (!v.isNaN() && v >= 1 && v <= 7) v.toInt() - 1 else null
+    }
+
+    /** Which of the stage's collectibles are taken, or null when the HUD is not up or the game has no list yet. See [ZrCollectibles]. */
+    fun collectibles(s: RunnerSnapshot): List<Boolean>? {
+        if ((s.presence.getOrNull(0) ?: 0) <= 0) return null
+        return ZrCollectibles.read(s.lists.getOrNull(0) ?: Double.NaN, s.lists.drop(1))
     }
 
     /** The weapon ids (0..5) player one owns, in the order the game numbers them; empty when the game's own rules hide them. */

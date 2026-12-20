@@ -78,45 +78,42 @@ class NativeFitTest {
         assertEquals(1, NativeFit.scale(100, 100, 240, 320))
     }
 
-    private fun hits(portrait: Boolean, x: Int, y: Int): Int? {
-        val pause = ZrLayout.pause(portrait); val fps = ZrLayout.fps(portrait)
-        fun inside(b: IntArray) = x in b[0]..b[2] && y in b[1]..b[3]
-        return when { inside(pause) -> ZrLayout.ID_PAUSE; inside(fps) -> ZrLayout.ID_FPS; else -> null }
-    }
-
-    /** A finger on the physical display at rotation [turns], mapped like RotatedFrame and NativeView do, lands on the button drawn there. */
-    private fun touchAt(turns: Int, canvasX: Int, canvasY: Int, w: Int, h: Int): Int? {
+    /** A finger on the physical display at rotation [turns], mapped like RotatedFrame and NativeView do, lands on the canvas pixel it was drawn at. */
+    private fun roundTrip(turns: Int, canvasX: Int, canvasY: Int, w: Int, h: Int) {
         val (lw, lh) = CompanionTurn.logicalSize(turns, w, h)
         val (cw, ch) = NativeFit.canvas(lw, lh)
         val s = NativeFit.scale(lw, lh, cw, ch); val (ox, oy) = NativeFit.origin(lw, lh, cw, ch, s)
         val (px, py) = CompanionTurn.toPhysical(turns, ox + (canvasX + 0.5f) * s, oy + (canvasY + 0.5f) * s, w, h)
         val (lx, ly) = CompanionTurn.toLogical(turns, px, py, w, h)
-        val (x, y) = NativeFit.toCanvas(lx, ly, lw, lh, cw, ch)
-        assertEquals(canvasX to canvasY, x to y)
-        return hits(ch > cw, x, y)
+        assertEquals(canvasX to canvasY, NativeFit.toCanvas(lx, ly, lw, lh, cw, ch))
     }
 
-    @Test fun touchesReachTheButtonsAtRotationZeroAndNinety() {
-        for (turns in listOf(0, 1, 2, 3)) {
-            val portrait = turns and 1 == 1
-            val p = ZrLayout.pause(portrait); val f = ZrLayout.fps(portrait)
-            assertEquals(ZrLayout.ID_PAUSE, touchAt(turns, (p[0] + p[2]) / 2, (p[1] + p[3]) / 2, 1280, 960))
-            assertEquals(ZrLayout.ID_FPS, touchAt(turns, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2, 1280, 960))
-            assertNull(touchAt(turns, 120, 120, 1280, 960))
-        }
-    }
-
-    @Test fun buttonsDoNotOverlapAndStayOnTheCanvas() {
-        for (portrait in listOf(false, true)) {
-            val p = ZrLayout.pause(portrait); val f = ZrLayout.fps(portrait); val (cw, ch) = if (portrait) 240 to 320 else 320 to 240
-            assertTrue(p[2] < f[0] || p[3] < f[1])
-            for (b in listOf(p, f)) { assertTrue(b[0] >= 0 && b[1] > ZrLayout.rule(portrait) && b[2] < cw && b[3] < ch) }
+    @Test fun touchesLandOnTheirCanvasPixelAtEveryRotation() {
+        for (turns in 0..3) {
+            val (lw, lh) = CompanionTurn.logicalSize(turns, 1280, 960)
+            val (cw, ch) = NativeFit.canvas(lw, lh)
+            for ((x, y) in listOf(0 to 0, 10 to 20, 100 to 150, 150 to 100, 200 to 230, cw - 1 to ch - 1)) if (x < cw && y < ch) roundTrip(turns, x, y, 1280, 960)
         }
     }
 
     @Test fun touchOutsideTheCanvasIsOutside() {
         val (x, _) = NativeFit.toCanvas(5f, 100f, 1920, 1080, 240, 320)
         assertTrue(x < 0)
+    }
+}
+
+class ZrCollectiblesTest {
+    @Test fun readsTheGamesList() {
+        assertEquals(listOf(true, false, true), ZrCollectibles.read(3.0, listOf(1.0, 0.0, 1.0)))
+        assertEquals(listOf(false, false, false), ZrCollectibles.read(3.0, listOf(0.0, 0.0, 0.0)))
+    }
+
+    @Test fun missingListOrValuesGiveNothingOrNotTaken() {
+        assertNull(ZrCollectibles.read(Double.NaN, listOf(1.0, 1.0, 1.0)))
+        assertNull(ZrCollectibles.read(0.0, emptyList()))
+        assertEquals(listOf(true, false), ZrCollectibles.read(2.0, listOf(1.0, Double.NaN, 1.0)).let { it?.take(2) })
+        assertEquals(3, ZrCollectibles.read(5.0, listOf(0.0, 0.0, 0.0, 0.0, 0.0))!!.size) // never more than three slots
+        assertEquals(1, ZrCollectibles.read(3.0, listOf(1.0))!!.size) // no more than the values read
     }
 }
 

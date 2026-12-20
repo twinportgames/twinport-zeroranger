@@ -46,6 +46,8 @@ Our patches to Butterscotch (patches/butterscotch/, applied in this order; all A
         the Twinport UFO 50 series, where it is 0024)
   0018  Sprite pixels without a runner: open a data.win for sprite reads, read frames from any thread, and cache the last decoded
         texture page (the launcher and its companion screen draw the game's art from the user's own data.win; nothing is stored)
+  0019  Host query: numeric element of a ds_list held in a global, and by list id (the ZeroRanger companion reads the stage's
+        collectibles, global.bonuses); covered by --selftest-saves
 
 Patches 0001 to 0005 are the V2 spike series (spikes/v2-butterscotch-saves in the Twinport core repo); 0006 to 0009 are the
 Void Stranger app's host queries and script_execute fix, carried unchanged; 0010 is the ZR1 patch; 0011 to 0016 are new here.

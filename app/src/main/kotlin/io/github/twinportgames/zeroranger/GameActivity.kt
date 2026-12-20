@@ -32,7 +32,6 @@ import io.github.twinportgames.core.ControlRotation
 import io.github.twinportgames.core.MenuModel
 import io.github.twinportgames.core.PixelMenuView
 import io.github.twinportgames.core.PixelStyle
-import io.github.twinportgames.core.TouchControlsPolicy
 import io.github.twinportgames.zeroranger.data.InstallVerifier
 import io.github.twinportgames.zeroranger.data.StaleSettings
 import io.github.twinportgames.zeroranger.engine.GamepadRouter
@@ -48,7 +47,6 @@ import java.io.File
 class GameActivity : Activity(), RunnerHost.Listener {
     private lateinit var paths: AppPaths
     private lateinit var settings: Settings
-    private lateinit var policy: TouchControlsPolicy
     private lateinit var dm: DisplayManager
     private var runner: RunnerHost? = null
     private var router: GamepadRouter? = null
@@ -62,7 +60,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private val handler = Handler(Looper.getMainLooper())
     private var gameAngle = Double.NaN
     private var lastLoggedAngle = ""
-    private var virtualPadConnected = false
 
     private val menuModel = MenuModel(4)
     private lateinit var menu: PixelMenuView
@@ -98,7 +95,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private val host = { wide: Boolean ->
         object : CompanionHost {
             override val wide = wide
-            override fun pressPause() = this@GameActivity.pressPause()
             override fun fpsEnabled() = settings.fpsCounter
             override fun setFpsEnabled(enabled: Boolean) { settings.fpsCounter = enabled }
         }
@@ -108,7 +104,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
         super.onCreate(savedInstanceState)
         paths = AppPaths(this)
         settings = Settings(SharedPrefsStore(this))
-        policy = TouchControlsPolicy(settings.touchControls)
         val manifest = paths.readManifest()
         val problems = manifest?.let { InstallVerifier.quickCheck(it) } ?: listOf("no game data imported")
         if (manifest == null || problems.isNotEmpty()) {
@@ -120,7 +115,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         StaleSettings.clean(paths.activeSlotDir)
         val r = RunnerHost(
             File(manifest.dir, "data.win").path, paths.activeSlotDir.path, paths.logFile.path,
-            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, this,
+            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, ZrProbes.LISTS, this,
         )
         runner = r
         // The companion's art (weapon icons, fonts, emblem) is read from the user's own data.win, off the render thread; nothing is stored.
@@ -185,7 +180,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         drawerHost?.removeAllViews()
         if (display != null) {
             drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
-            presentation = CompanionPresentation(this, display, { onTouched() }).also {
+            presentation = CompanionPresentation(this, display).also {
                 val c = ZrCompanion(it.context, host(true)); companion = c
                 it.setContentView(c.view); it.show()
             }
@@ -195,7 +190,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
             drawerHost?.addView(c.view, ViewGroup.LayoutParams(-1, -1))
             addDrawerTab()
         }
-        companion?.setTouchButtonsVisible(policy.buttonsVisible)
     }
 
     /** A small tab on the game view opens the drawer in single-screen mode. */
@@ -216,34 +210,16 @@ class GameActivity : Activity(), RunnerHost.Listener {
         if (hasFocus && !menuOpen) router?.refresh()
     }
 
-    private fun onTouched() { policy.onTouch(); companion?.setTouchButtonsVisible(policy.buttonsVisible) }
-    private fun noteGamepad() { policy.onGamepadInput(); companion?.setTouchButtonsVisible(policy.buttonsVisible) }
-
-    /** The touch PAUSE button presses Start on the controller slot (or a virtual one when no controller is attached). */
-    private fun pressPause() {
-        if (menuOpen) return
-        val r = runner ?: return
-        var slot = router?.primarySlot ?: -1
-        if (slot < 0) {
-            slot = 0
-            if (!virtualPadConnected) { r.gamepadConnected(0, "Touch controls"); virtualPadConnected = true }
-        }
-        r.gamepadButton(slot, Pad.START, true)
-        handler.postDelayed({ r.gamepadButton(slot, Pad.START, false) }, 120)
-    }
-
     // ---- input ----
 
     private fun isPhysicalPad(e: KeyEvent) = e.deviceId >= 0 && e.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) onTouched()
         return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (e.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e)
-        if (isPhysicalPad(e)) noteGamepad()
         if (menuOpen) return menuKey(e)
         // ADR 0015: every controller button goes to the game, Select included. Only the Android Back button opens our menu.
         if (router?.handleKeyEvent(e) == true) return true
@@ -258,7 +234,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
                 if (dir != navHatY) { navHatY = dir; if (dir != 0) moveMenu(dir) }
                 return true
             }
-            if (Math.abs(ev.getAxisValue(MotionEvent.AXIS_HAT_X)) + Math.abs(ev.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f) noteGamepad()
             if (router?.handleMotionEvent(ev) == true) return true
         }
         return super.dispatchGenericMotionEvent(ev)
@@ -271,7 +246,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
         when (page) {
             Page.MAIN -> menu.show("PAUSED", listOf({ "RESUME" }, { "SETTINGS" }, { "SAVE EXPORT" }, { "QUIT TO LAUNCHER" }))
             Page.SETTINGS -> menu.show("SETTINGS", listOf(
-                { "TOUCH CONTROLS: ${policy.mode.label.uppercase()}" },
                 { "FPS COUNTER: ${if (settings.fpsCounter) "ON" else "OFF"}" },
                 { "BACK" },
             ))
@@ -308,9 +282,8 @@ class GameActivity : Activity(), RunnerHost.Listener {
                 3 -> finish()
             }
             Page.SETTINGS -> when (index) {
-                0 -> { policy.mode = policy.mode.next(); settings.touchControls = policy.mode; companion?.setTouchButtonsVisible(policy.buttonsVisible); menu.refresh() }
-                1 -> { settings.fpsCounter = !settings.fpsCounter; menu.refresh() }
-                2 -> showPage(Page.MAIN)
+                0 -> { settings.fpsCounter = !settings.fpsCounter; menu.refresh() }
+                1 -> showPage(Page.MAIN)
             }
         }
     }

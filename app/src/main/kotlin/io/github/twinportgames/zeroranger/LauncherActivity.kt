@@ -100,7 +100,7 @@ class LauncherActivity : Activity() {
         Mode.READY -> when (page) {
             Page.MAIN -> listOf("PLAY", "IMPORT", "VERIFY FILES", "EXPORT SAVES", "IMPORT SAVES", "SETTINGS", "LICENSES")
             Page.IMPORT -> listOf("IMPORT FOLDER", "IMPORT ZIP", "BACK")
-            Page.SETTINGS -> listOf("TOUCH: ${settings.touchControls.label.uppercase()}", "FPS: ${if (settings.fpsCounter) "ON" else "OFF"}", if (confirmRemove) "SURE? REMOVE" else "REMOVE DATA", "BACK")
+            Page.SETTINGS -> listOf("FPS: ${if (settings.fpsCounter) "ON" else "OFF"}", if (confirmRemove) "SURE? REMOVE" else "REMOVE DATA", "BACK")
         }
     }
 
@@ -122,10 +122,9 @@ class LauncherActivity : Activity() {
                 }
                 Page.IMPORT -> when (i) { 0 -> pickFolder(); 1 -> pickZip(); 2 -> go(Page.MAIN) }
                 Page.SETTINGS -> when (i) {
-                    0 -> { settings.touchControls = settings.touchControls.next(); redraw() }
-                    1 -> { settings.fpsCounter = !settings.fpsCounter; redraw() }
-                    2 -> if (confirmRemove) removeData() else { confirmRemove = true; redraw() }
-                    3 -> go(Page.MAIN)
+                    0 -> { settings.fpsCounter = !settings.fpsCounter; redraw() }
+                    1 -> if (confirmRemove) removeData() else { confirmRemove = true; redraw() }
+                    2 -> go(Page.MAIN)
                 }
             }
         }

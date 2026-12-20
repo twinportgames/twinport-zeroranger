@@ -13,16 +13,13 @@ class HudModel(
     val hudUp: Boolean = false, val lives: Int? = null, val bombs: Int? = null, val multiplier: String? = null, val clock: String? = null,
     /** Frame of `spr_player_icons` for the chosen ship (global.player_ship[0] - 1), once the game has shown it. */
     val ship: Int? = null, val weapons: List<Int> = emptyList(),
+    /** One entry per collectible slot of the stage, true when taken; null when the game has none. */
+    val collectibles: List<Boolean>? = null,
 )
 
 /** Touch target ids and rectangles of the companion, in canvas pixels, shared by drawing and tests. */
 object ZrLayout {
-    const val ID_PAUSE = 1; const val ID_FPS = 2; const val ID_ITEM = 10
-    /** (x0, y0, x1, y1) inclusive. */
-    fun pause(portrait: Boolean) = if (portrait) intArrayOf(8, 224, 231, 267) else intArrayOf(8, 194, 199, 231)
-    fun fps(portrait: Boolean) = if (portrait) intArrayOf(8, 276, 231, 311) else intArrayOf(208, 194, 311, 231)
-    fun rule(portrait: Boolean) = if (portrait) 216 else 186
-
+    const val ID_ITEM = 10
     /** Greedy word wrap by measured width; a word wider than the line stands alone. */
     fun wrap(text: String, maxWidth: Int, measure: (String) -> Int): List<String> {
         val out = ArrayList<String>()
@@ -80,13 +77,15 @@ object ZrScreens {
 
     // ---- companion in a stage ----
 
-    /** The in-game companion: HUD copy, the chosen ship and owned weapons, PAUSE and FPS. Canvas is 320x240 or, turned with the game, 240x320. */
-    fun companion(p: Pen, art: ZrArt?, w: Int, h: Int, m: HudModel, fpsText: String, showPause: Boolean) {
+    /**
+     * The in-game companion, touch-free: HUD copy, the chosen ship and owned weapons, the stage's collectibles, and the FPS counter when it is on
+     * (FPS on and off are a launcher setting, not a control here). Canvas is 320x240 or, turned with the game, 240x320.
+     */
+    fun companion(p: Pen, art: ZrArt?, w: Int, h: Int, m: HudModel, fpsText: String?) {
         val portrait = h > w; val cx = w / 2
-        val pb = ZrLayout.pause(portrait); val fb = ZrLayout.fps(portrait)
-        if (art == null) { companionOwn(p, w, h, m, fpsText, showPause, pb, fb); return }
+        if (art == null) { companionOwn(p, w, h, m, fpsText); return }
         if (m.hudUp) {
-            emblem(p, art, cx, if (portrait) 120 else 104)
+            emblem(p, art, cx, h / 2 + 2)
             p.hline(8, w - 9, 24, DTEAL)
             m.lives?.let { n ->
                 p.text(art.white, 8, 8, "LIVES", TEAL)
@@ -97,7 +96,7 @@ object ZrScreens {
                 p.text(art.score, x, 6, t, PEACH); p.text(art.white, x - 34, 8, "TIME", TEAL)
             }
             m.bombs?.let { n -> p.text(art.white, 8, 30, "BOMBS", TEAL); p.text(art.score, 50, 28, n.toString(), PEACH) }
-            val my = if (portrait) 78 else 62
+            val my = if (portrait) 88 else 64
             m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s) }
             // the chosen ship, then the owned weapons, as one centred row of the game's own icons
             val shipIcon = m.ship?.let { art.ships.getOrNull(it) }
@@ -108,23 +107,26 @@ object ZrScreens {
             val ry = my + 62
             if (shipIcon != null) { p.bitmap(shipIcon, x, ry + 2, ORANGE); x += shipIcon.width + 12 }
             for (b in weaponIcons) { p.bitmap(b, x, ry); x += 16 + gap }
+            // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in dark teal while not
+            m.collectibles?.let { c ->
+                val step = 34; val ty = ry + 34
+                c.forEachIndexed { i, taken ->
+                    val b = if (taken) art.bonus else art.bonusHide
+                    p.bitmap(b, cx + (i - (c.size - 1) / 2f).times(step).toInt() - b.width / 2, ty + (23 - b.height) / 2, if (taken) null else DTEAL)
+                }
+            }
         } else {
             idleCard(p, art, w, h, null, null)
         }
-        p.hline(8, w - 9, ZrLayout.rule(portrait), DTEAL)
-        if (showPause) button(p, art, pb, "PAUSE", true, ZrLayout.ID_PAUSE)
-        button(p, art, fb, fpsText, false, ZrLayout.ID_FPS)
+        fpsText?.let { p.center(art.white, cx, h - 20, it, TEAL) }
     }
 
-    private fun companionOwn(p: Pen, w: Int, h: Int, m: HudModel, fpsText: String, showPause: Boolean, pb: IntArray, fb: IntArray) {
-        val portrait = h > w
+    private fun companionOwn(p: Pen, w: Int, h: Int, m: HudModel, fpsText: String?) {
         chevrons(p, w, h)
         p.ownCenter(w / 2, 40, "ZERORANGER", ORANGE, slant = true, bold = true)
         val lines = listOfNotNull(m.lives?.let { "LIVES $it" }, m.bombs?.let { "BOMBS $it" }, m.multiplier?.let { "MULTIPLIER ${it.uppercase()}" }, m.clock?.let { "TIME $it" })
         lines.forEachIndexed { i, t -> p.ownCenter(w / 2, 72 + i * 14, t, PEACH, slant = true) }
-        p.hline(8, w - 9, ZrLayout.rule(portrait), DTEAL)
-        if (showPause) ownButton(p, pb, "PAUSE", true, ZrLayout.ID_PAUSE)
-        ownButton(p, fb, fpsText, false, ZrLayout.ID_FPS)
+        fpsText?.let { p.ownCenter(w / 2, h - 30, it, TEAL, slant = true) }
     }
 
     // ---- logo and file status card (launcher companion, and the stage companion before the HUD exists) ----
