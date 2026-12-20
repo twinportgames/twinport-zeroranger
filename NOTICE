@@ -38,9 +38,11 @@ Our patches to Butterscotch (patches/butterscotch/, applied in this order; all A
         in ZeroRanger play: the loop read objects[-1]; it affects every game on this runner)
   0013  Add host queries: object array element, and a sprite frame's RGBA decoded on the CPU from the user's own data.win (the
         ZeroRanger companion draws the owned weapons' icons from it; nothing is stored)
+  0014  Overlay file system: a leading backslash is relative to the game directory (ZeroRanger saves to \SAVEDATA\...,
+        which read as an absolute path and never saved)
 
 Patches 0001 to 0005 are the V2 spike series (spikes/v2-butterscotch-saves in the Twinport core repo); 0006 to 0009 are the
-Void Stranger app's host queries and script_execute fix, carried unchanged; 0010 is the ZR1 patch; 0011 to 0013 are new here.
+Void Stranger app's host queries and script_execute fix, carried unchanged; 0010 is the ZR1 patch; 0011 to 0014 are new here.
 
 Files in this repository derived from the Butterscotch Android frontend (src/android/frontend, AGPL-3.0):
   engine/src/main/kotlin/io/github/twinportgames/voidstranger/engine/EglHost.kt      (from ButterscotchEGL.kt)

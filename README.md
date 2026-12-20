@@ -99,7 +99,7 @@ scripts/fetch-butterscotch.sh   # clones Butterscotch at 9aa62ca and applies pat
 scripts/build.sh                # ./gradlew test assembleDebug, through a space-free symlink
 ```
 
-`scripts/build.sh` expects `$TWINPORT_TOOLCHAINS` (a folder holding `jdk17/` and `android-sdk-v1/`). The APK is `app/build/outputs/apk/debug/app-debug.apk`. Patches (`NOTICE`): V2 series 0001-0005, Void Stranger host queries 0006-0009, **0010** `event_perform_object` (ZeroRanger's controls need it), **0011** scalar host queries, **0012** `object_is_ancestor` bounds fix (found by a crash in play), **0013** object array element and sprite-frame pixels.
+`scripts/build.sh` expects `$TWINPORT_TOOLCHAINS` (a folder holding `jdk17/` and `android-sdk-v1/`). The APK is `app/build/outputs/apk/debug/app-debug.apk`. Patches (`NOTICE`): V2 series 0001-0005, Void Stranger host queries 0006-0009, **0010** `event_perform_object` (ZeroRanger's controls need it), **0011** scalar host queries, **0012** `object_is_ancestor` bounds fix (found by a crash in play), **0013** object array element and sprite-frame pixels, **0014** save paths with a leading backslash (the game's saves and settings never persisted without it).
 
 A debuggable build accepts `adb shell am start -n io.github.twinportgames.zeroranger/.LauncherActivity --es import_dir <folder>` and `--ez autoplay true`; `scripts/push-staging.sh` pushes a file with per-chunk MD5 checks.
 
