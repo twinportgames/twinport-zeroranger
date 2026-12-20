@@ -1,7 +1,7 @@
-From 3e1cbf48eec59dded6175387af9162964daaa0b2 Mon Sep 17 00:00:00 2001
+From 4c7624035442746fa436649a9b471a2114e1baf4 Mon Sep 17 00:00:00 2001
 From: twinport <noreply@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 02:08:38 +0100
-Subject: [PATCH] Host call: run a GML script by name (Twinport)
+Subject: [PATCH 2/3] Host call: run a GML script by name (Twinport)
 
 The app runs the game's own save script when it is stopped.
 ---
