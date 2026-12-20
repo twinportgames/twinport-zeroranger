@@ -42,7 +42,7 @@ The user decided to **duplicate** the HUD on the companion screen, leaving the g
 |---|---|---|
 | `LIVES n` | `global.player_lives[0]`; 2 in dream stages (`global.dreaming > 0`) | `controller_hud` exists and `global.entry_one == 1`; a negative count only if `global.determination == 1` (as the HUD) |
 | `BOMBS n` | `controller_dream.bombs[0]` (host query `peekObjectArrayReal`, patch 0013) | dream stages only (`global.dreaming > 0`), as the HUD draws them, with `global.entry_one == 1` |
-| `MULTIPLIER xN` | `global.multiplier_one` | `controller_hud` exists |
+| `MULTIPLIER x1.0` | `global.multiplier_one` + 10, in tenths (+ 1, whole number, in dream stages) | `controller_hud` exists |
 | `TIME m:ss.cc` | `global.timer_wave` (s), `global.timer_wave_frames` (the HUD's own formula) | `controller_hud` exists and `global.timer_wave_goal > 0` |
 
 Score is not drawn by this HUD, so it is not read. Bombs are drawn by the game only in dream stages, from `controller_dream.bombs[0]` (an earlier build read `controller_hud.bombs` by mistake). The formatting is unit tested (`ZrHudTest`). Not yet checked in a stage: that the numbers match the on-screen HUD (user test step 10).
@@ -135,5 +135,5 @@ Test data written to the Duo during development was copied off with `run-as` and
 ## Open questions
 
 - **Weapon list:** not built. Ownership is `global.gunb/gunc/gund_one` (current loadout, see "Game globals found") but the HUD draws icons and no names exist; the options go to the user.
-- The multiplier format (`x4`, one decimal when fractional) comes from the disassembly and is unchecked in a stage.
+- The multiplier (`x1.0` outside dream stages) was checked against the game's HUD in stage 1; the dream-stage whole-number format comes from the disassembly and is unchecked.
 - **Weapon icons:** the game's HUD itself draws none (only a ship icon, the form gauge, lives and, in dream stages, bombs); the icons shown are the pickup orb's, by the user's choice. How they sit next to the HUD lines is unchecked in a stage. The erasure pickup (`powerid` 255) is not one of the six `has_weapon` weapons and is not shown.

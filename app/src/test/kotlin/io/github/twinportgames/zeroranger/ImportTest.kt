@@ -326,7 +326,7 @@ class ZrHudTest {
 
     @Test fun aStageShowsLivesMultiplierAndClock() {
         val v = read()!!
-        assertEquals(3, v.lives); assertEquals("x4", v.multiplier); assertEquals("1:15.50", v.clock)
+        assertEquals(3, v.lives); assertEquals("x1.4", v.multiplier); assertEquals("1:15.50", v.clock)
     }
 
     @Test fun bombsShowOnlyInDreamStages() {
@@ -338,7 +338,7 @@ class ZrHudTest {
 
     @Test fun playerOneValuesNeedPlayerOneToBeIn() {
         val v = read(entry = 0.0)!!
-        assertNull(v.lives); assertEquals("x4", v.multiplier)
+        assertNull(v.lives); assertEquals("x1.4", v.multiplier)
     }
 
     @Test fun dreamStagesAlwaysDrawTwoLives() { assertEquals(2, read(dreaming = 1.0, lives = 0.0)!!.lives) }
@@ -367,8 +367,10 @@ class ZrHudTest {
     }
 
     @Test fun multiplierFormatting() {
-        assertEquals("x1", ZrHud.multiplier(1.0)); assertEquals("x10", ZrHud.multiplier(10.0)); assertEquals("x1.5", ZrHud.multiplier(1.5))
-        assertNull(ZrHud.multiplier(0.0)); assertNull(ZrHud.multiplier(nan)); assertNull(ZrHud.multiplier(-1.0))
+        // Outside dream stages the game reads multiplier_one + 10 in tenths: 0 is "x1.0", as seen in stage 1 on the Duo.
+        assertEquals("x1.0", ZrHud.multiplier(0.0)); assertEquals("x1.5", ZrHud.multiplier(5.0)); assertEquals("x3.0", ZrHud.multiplier(20.0))
+        assertEquals("x4", ZrHud.multiplier(3.0, dreaming = true))
+        assertNull(ZrHud.multiplier(nan)); assertNull(ZrHud.multiplier(-10.0))
     }
 
     @Test fun fireColorConvertsGameMakerBgrToArgb() {

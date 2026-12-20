@@ -5,7 +5,7 @@ package io.github.twinportgames.zeroranger
  * shows is read (ADR 0012; the duplication is the user's recorded exception for this game, docs/candidates.md in the core repo):
  *  - lives: global.player_lives[0], drawn as ship icons while global.entry_one is 1; a dream stage (global.dreaming above 0)
  *    always draws 2; nothing is drawn for a negative count unless global.determination is 1;
- *  - multiplier: global.multiplier_one (the HUD draws it through draw_multiplier);
+ *  - multiplier: global.multiplier_one plus 10 in tenths (plus 1 in a dream stage), as draw_multiplier builds it;
  *  - wave clock: global.timer_wave seconds and timer_wave_frames, drawn only while global.timer_wave_goal is above 0.
  * Score is not part of this HUD and is not read. Everything is hidden when the HUD object does not exist (title, menus, cutscenes).
  */
@@ -29,13 +29,18 @@ object ZrHud {
         }
         val shownBombs = if (playerOne && dreaming > 0 && !bombs.isNaN() && bombs >= 0) bombs.toInt() else null
         val shownClock = if (timerGoal > 0 && !timerSeconds.isNaN()) clock(timerSeconds, if (timerFrames.isNaN()) 0.0 else timerFrames) else null
-        return Values(shownLives, shownBombs, multiplier(multiplier), shownClock)
+        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock)
     }
 
-    /** "x4" for a whole multiplier, "x1.5" otherwise; null while it is unset or not positive. */
-    fun multiplier(m: Double): String? {
-        if (m.isNaN() || m <= 0) return null
-        return if (m == Math.floor(m)) "x${m.toInt()}" else "x" + String.format(java.util.Locale.US, "%.1f", m)
+    /**
+     * What draw_multiplier shows for global.multiplier_one: the game adds 10 outside dream stages and reads the sum in tenths ("x1.0" at 0), and adds 1 in a dream stage
+     * (shown as a whole number; the dream format is read from the disassembly, not yet seen in play). Null while unset.
+     */
+    fun multiplier(raw: Double, dreaming: Boolean = false): String? {
+        if (raw.isNaN()) return null
+        val multi = raw + if (dreaming) 1 else 10
+        if (multi <= 0) return null
+        return if (dreaming) "x${multi.toInt()}" else "x" + String.format(java.util.Locale.US, "%.1f", multi / 10)
     }
 
     /** The clock as the HUD builds it: whole minutes (at most 9 carried from the seconds), seconds capped at 59, hundredths from the frame count. */
