@@ -55,6 +55,9 @@ object ButterscotchNative {
 
     external fun countObjectInstances(objectName: String): Int
 
+    /** Runs a GML script by name with no arguments (render thread, between frames). False when the game has no such script. */
+    external fun callScript(name: String): Boolean
+
     @Volatile var currentTitle: String? = null
         private set
     @Volatile var gameWidth: Int = 0

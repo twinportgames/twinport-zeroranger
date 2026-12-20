@@ -89,6 +89,19 @@ class RunnerHost(
         return null
     }
 
+    /**
+     * Runs a GML script of the game by name on the render thread, between frames, and waits up to [timeoutMs] for it. Used to run
+     * the game's own save script when the app is stopped (the game otherwise saves only when it ends). False when it did not run.
+     */
+    fun runScript(name: String, timeoutMs: Long = 2000): Boolean {
+        if (closed || !runnerStarted) return false
+        val done = java.util.concurrent.CountDownLatch(1)
+        var ran = false
+        val job = Runnable { try { ran = ButterscotchNative.callScript(name) } finally { done.countDown() } }
+        if (loop?.isDone == false) queue.add(job) else exec.submit(job)
+        return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) && ran
+    }
+
     fun onSurfaceResized(width: Int, height: Int) { if (!closed) exec.submit { egl.updateSize(width, height) } }
 
     fun startRenderLoop(surface: Surface) {
@@ -156,7 +169,7 @@ class RunnerHost(
                 if (paused) {
                     ButterscotchNative.suspendAudio(); audioOn = false
                     drainInput() // keep connect/disconnect order while the game is parked
-                    while (paused && looping) Thread.sleep(30)
+                    while (paused && looping) { drainInput(); Thread.sleep(30) } // queued host calls (saveNow) still run while parked
                     last = System.nanoTime() // no giant delta_time spike after resuming
                     if (!looping) break
                 }

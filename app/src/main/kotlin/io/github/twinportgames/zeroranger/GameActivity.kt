@@ -378,7 +378,12 @@ class GameActivity : Activity(), RunnerHost.Listener {
         handler.removeCallbacks(poller); handler.post(poller)
     }
 
-    override fun onStop() { super.onStop(); handler.removeCallbacks(poller) }
+    /** The game saves only when it ends; a stopped app can be killed, so run its own save script (save_fb, what its Game End handler ends with) now. */
+    override fun onStop() {
+        super.onStop(); handler.removeCallbacks(poller)
+        val ran = runner?.runScript("save_fb") ?: false
+        android.util.Log.i("ZeroRanger", "save on stop: ${if (ran) "ran save_fb" else "not run"}")
+    }
 
     override fun onDestroy() {
         handler.removeCallbacks(poller)
