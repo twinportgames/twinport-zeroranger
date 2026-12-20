@@ -30,8 +30,6 @@ import androidx.drawerlayout.widget.DrawerLayout
 import io.github.twinportgames.core.CompanionPresentation
 import io.github.twinportgames.core.ControlRotation
 import io.github.twinportgames.core.MenuModel
-import io.github.twinportgames.core.PixelMenuView
-import io.github.twinportgames.core.PixelStyle
 import io.github.twinportgames.zeroranger.data.InstallVerifier
 import io.github.twinportgames.zeroranger.data.StaleSettings
 import io.github.twinportgames.zeroranger.engine.GamepadRouter
@@ -62,7 +60,8 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private var lastLoggedAngle = ""
 
     private val menuModel = MenuModel(4)
-    private lateinit var menu: PixelMenuView
+    private lateinit var menu: PauseView
+    private var menuItems: List<String> = emptyList()
     private var menuOpen = false
     private var menuPage = Page.MAIN
     private var lastBackAt = 0L
@@ -137,7 +136,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         frame.addView(surface, FrameLayout.LayoutParams(-1, -1))
         surfaceHolder = frame
 
-        menu = PixelMenuView(this, menuModel, ::chooseMenu).also { it.visibility = View.GONE; it.applyStyle(PixelStyle.monochrome(resources.displayMetrics.density)) }
+        menu = PauseView().also { it.visibility = View.GONE }
         frame.addView(menu, FrameLayout.LayoutParams(-1, -1))
 
         val dl = DrawerLayout(this)
@@ -241,16 +240,27 @@ class GameActivity : Activity(), RunnerHost.Listener {
 
     // ---- in-app menu ----
 
+    private fun fpsLabel() = "FPS: ${if (settings.fpsCounter) "ON" else "OFF"}"
+
+    /** The pause menu: the launcher's native-style picture (the game's logo, emblem and menu frame, one 240x320 canvas) over the paused game. */
+    private inner class PauseView : NativeView(this@GameActivity, true) {
+        override fun paint(p: Pen, w: Int, h: Int) {
+            val art = ZrArtStore.art
+            if (art != null) ZrScreens.launcher(p, art, ZrScreens.Menu(menuItems, menuModel.selected), null, null, "PAUSED")
+            else ZrScreens.ownMenu(p, "ZERORANGER", "PAUSED", menuItems, menuModel.selected, emptyList(), 0, null)
+        }
+
+        override fun onHit(id: Int) { val i = (id - ZrLayout.ID_ITEM).coerceIn(0, (menuItems.size - 1).coerceAtLeast(0)); menuModel.select(i); chooseMenu(i) }
+    }
+
     private fun showPage(page: Page) {
         menuPage = page
-        when (page) {
-            Page.MAIN -> menu.show("PAUSED", listOf({ "RESUME" }, { "SETTINGS" }, { "SAVE EXPORT" }, { "QUIT TO LAUNCHER" }))
-            Page.SETTINGS -> menu.show("SETTINGS", listOf(
-                { "FPS COUNTER: ${if (settings.fpsCounter) "ON" else "OFF"}" },
-                { "BACK" },
-            ))
+        menuItems = when (page) {
+            Page.MAIN -> listOf("RESUME", "SETTINGS", "SAVE EXPORT", "QUIT TO LAUNCHER")
+            Page.SETTINGS -> listOf(fpsLabel(), "BACK")
         }
-        menuModel.reset(); menu.refresh()
+        menuModel.count = menuItems.size
+        menuModel.reset(); menu.invalidate()
     }
 
     private fun openMenu() {
@@ -271,7 +281,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         runner?.paused = false
     }
 
-    private fun moveMenu(delta: Int) { menuModel.move(delta); menu.refresh() }
+    private fun moveMenu(delta: Int) { menuModel.move(delta); menu.invalidate() }
 
     private fun chooseMenu(index: Int) {
         when (menuPage) {
@@ -282,7 +292,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
                 3 -> finish()
             }
             Page.SETTINGS -> when (index) {
-                0 -> { settings.fpsCounter = !settings.fpsCounter; menu.refresh() }
+                0 -> { settings.fpsCounter = !settings.fpsCounter; menuItems = listOf(fpsLabel(), "BACK"); menu.invalidate() }
                 1 -> showPage(Page.MAIN)
             }
         }
