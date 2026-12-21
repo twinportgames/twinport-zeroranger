@@ -123,6 +123,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         router = GamepadRouter(rotatingSink!!)
         dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF000000.toInt())) // the DeviceDefault theme's window background is dark grey and shows around and behind the pause menu
 
         val surface = SurfaceView(this)
         gameSurface = surface
