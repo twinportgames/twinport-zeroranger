@@ -155,7 +155,6 @@ object ZrScreens {
         p.bitmap(a.logoSmall, cx - a.logoSmall.width / 2, 10)
         line?.let { p.center(a.white, cx, 38, it, PEACH) }
         val x0 = TOY_PAD; val y0 = TOY_TOP; val x1 = w - TOY_PAD - 1; val y1 = h - TOY_BOTTOM - 1
-        p.rect(x0 + 4, y0 + 4, x1 - 4, y1 - 4, K)
         corners(p, a, x0, y0, x1, y1, false)
         val frames = a.toyShips.getOrNull(toy.ship) ?: a.toyShips[0]
         val b = frames[toy.frame.coerceIn(0, frames.size - 1)]
