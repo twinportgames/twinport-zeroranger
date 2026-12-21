@@ -136,7 +136,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         frame.addView(surface, FrameLayout.LayoutParams(-1, -1))
         surfaceHolder = frame
 
-        menu = PauseView().also { it.visibility = View.GONE }
+        menu = PauseView().also { it.visibility = View.GONE; it.setBackgroundColor(0xFF000000.toInt()) }
         frame.addView(menu, FrameLayout.LayoutParams(-1, -1))
 
         val dl = DrawerLayout(this)
@@ -256,7 +256,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private fun showPage(page: Page) {
         menuPage = page
         menuItems = when (page) {
-            Page.MAIN -> listOf("RESUME", "SETTINGS", "SAVE EXPORT", "QUIT TO LAUNCHER")
+            Page.MAIN -> listOf("RESUME", "SETTINGS", "SAVE EXPORT", "TO LAUNCHER")
             Page.SETTINGS -> listOf(fpsLabel(), "BACK")
         }
         menuModel.count = menuItems.size
