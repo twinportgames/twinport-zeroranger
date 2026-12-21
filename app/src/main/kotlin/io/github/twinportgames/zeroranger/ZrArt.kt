@@ -47,11 +47,13 @@ class ZrArt(
     val logoMenu: Bitmap, val logoSmall: Bitmap, val arrow: Bitmap,
     /** The collectible as the game draws it once taken (`spr_bonus` frame 0) and while still to find (`spr_bonus_hide` frame 11), as controller_stageclear draws them. */
     val bonus: Bitmap, val bonusHide: Bitmap,
+    /** The launcher toy's ships (Green Kite, White Vulture), each its banking frames from widest (index 0) to edge-on, as the game draws them while turning. Empty when this build's sprites don't match. */
+    val toyShips: List<List<Bitmap>> = emptyList(),
 ) {
     companion object {
         const val WHITE_FONT = 1211; const val SCORE_FONT = 1217; const val MULT_DIGITS = 1129; const val MULT_STUFF = 1133
         const val LIVES = 1194; const val POWERUPS = 58; const val PLAYER_ICONS = 1204; const val TEXT_FRAME = 1206
-        const val BONUS = 212; const val BONUS_HIDE = 213; const val HATCH = 1046; const val LOGO = 1004; const val MENU_ARROW = 1208
+        const val KITE = 28; const val VULTURE = 35; const val BONUS = 212; const val BONUS_HIDE = 213; const val HATCH = 1046; const val LOGO = 1004; const val MENU_ARROW = 1208
         const val WHITE_CHARS = 59
         const val SCORE_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+.:x,"
 
@@ -60,6 +62,10 @@ class ZrArt(
             val d = ZrWeapons.decode(read.frame(sprite, index) ?: return null) ?: return null
             return if (d.first == w && d.second == h) Frame(d.first, d.second, d.third) else null
         }
+
+        /** Frames 10 down to 5 of a player ship sprite: upright to edge-on. Null unless every one decodes at the expected size. */
+        private fun toyShip(read: SpriteReader, sprite: Int, w: Int, h: Int): List<Bitmap>? =
+            (10 downTo 5).map { frame(read, sprite, it, w, h)?.bitmap() ?: return null }
 
         private fun face(read: SpriteReader, sprite: Int, cell: Int, chars: String, space: Int): SpriteFace? {
             val out = HashMap<Char, Bitmap>()
@@ -89,6 +95,7 @@ class ZrArt(
                 frame(read, LOGO, 11, 146, 22)?.bitmap() ?: return null, frame(read, LOGO, 10, 146, 22)?.bitmap() ?: return null,
                 frame(read, MENU_ARROW, 1, 6, 11)?.bitmap() ?: return null,
                 trimmed(BONUS, 0, 23, 23) ?: return null, trimmed(BONUS_HIDE, 11, 15, 15) ?: return null,
+                listOfNotNull(toyShip(read, KITE, 17, 21), toyShip(read, VULTURE, 23, 18)),
             )
         }
     }

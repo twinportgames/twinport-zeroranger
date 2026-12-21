@@ -143,6 +143,26 @@ object ZrScreens {
         footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
     }
 
+    /** The play field of the launcher's ship toy on a canvas of [w] x [h]: the rectangle the ship's centre moves in, inside the frame drawn by [toyCard]. */
+    fun toyField(w: Int, h: Int): IntArray = intArrayOf(TOY_PAD + 12, TOY_TOP + 12, w - TOY_PAD - 13, h - TOY_BOTTOM - 13)
+
+    private const val TOY_PAD = 14; private const val TOY_TOP = 58; private const val TOY_BOTTOM = 30
+
+    /** The launcher companion with the ship toy (ADR 0017): logo and file line on top, the ship loose in a text frame, the footer below. Needs the toy ships in [a]. */
+    fun toyCard(p: Pen, a: ZrArt, w: Int, h: Int, line: String?, footer: String?, toy: ShipToy) {
+        val cx = w / 2
+        emblem(p, a, cx, h / 2 + 8)
+        p.bitmap(a.logoSmall, cx - a.logoSmall.width / 2, 10)
+        line?.let { p.center(a.white, cx, 38, it, PEACH) }
+        val x0 = TOY_PAD; val y0 = TOY_TOP; val x1 = w - TOY_PAD - 1; val y1 = h - TOY_BOTTOM - 1
+        p.rect(x0 + 4, y0 + 4, x1 - 4, y1 - 4, K)
+        corners(p, a, x0, y0, x1, y1, false)
+        val frames = a.toyShips.getOrNull(toy.ship) ?: a.toyShips[0]
+        val b = frames[toy.frame.coerceIn(0, frames.size - 1)]
+        p.bitmap(b, Math.round(toy.x) - b.width / 2, Math.round(toy.y) - b.height / 2)
+        footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
+    }
+
     // ---- launcher with the game's art ----
 
     class Menu(val items: List<String>, val selected: Int)

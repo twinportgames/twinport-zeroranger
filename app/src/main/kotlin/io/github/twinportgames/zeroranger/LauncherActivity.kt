@@ -8,6 +8,8 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -34,6 +36,7 @@ class LauncherActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var main: LauncherView
     private var companionView: LauncherCompanionView? = null
+    private var toy = ShipToy(0)
     private var presentation: CompanionPresentation? = null
 
     private enum class Mode { FIRST, DAMAGED, READY }
@@ -182,6 +185,30 @@ class LauncherActivity : Activity() {
 
     /** The second screen: the logo and the file status (or the steps before the first import). Idle: nothing here is touchable (ADR 0015). */
     private inner class LauncherCompanionView(context: Context) : NativeView(context, false) {
+        private var lastFrameMs = 0L
+
+        /** Steps the toy by the time since the last frame and asks for another frame while it is still moving. */
+        fun advanceToy() {
+            val now = SystemClock.uptimeMillis()
+            toy.update(if (lastFrameMs == 0L) 16 else (now - lastFrameMs).toInt())
+            lastFrameMs = if (toy.moving) now else 0L
+            if (toy.moving) postInvalidateOnAnimation()
+        }
+
+        /** Touch only drives the toy (ADR 0015, 0017); nothing else on this screen is touchable. */
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val art = ZrArtStore.art
+            if (art == null || art.toyShips.isEmpty() || busy || mode != Mode.READY) return false
+            val (x, y) = NativeFit.toCanvas(e.x, e.y, width, height, cw, ch)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { if (!toy.down(x, y, e.eventTime)) return false; lastFrameMs = 0L }
+                MotionEvent.ACTION_MOVE -> toy.move(x, y, e.eventTime)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> toy.up(e.eventTime)
+                else -> return true
+            }
+            invalidate(); return true
+        }
+
         override fun paint(p: Pen, w: Int, h: Int) {
             val art = ZrArtStore.art
             val line = if (busy) message?.firstOrNull() else fileLine
@@ -194,6 +221,13 @@ class LauncherActivity : Activity() {
             }
             when {
                 mode != Mode.READY && !busy -> ZrScreens.ownCompanionSteps(p, w, h)
+                art != null && art.toyShips.isNotEmpty() && !busy -> {
+                    if (toy.shipCount != art.toyShips.size) toy = ShipToy(art.toyShips.size)
+                    val f = ZrScreens.toyField(w, h)
+                    toy.setField(f[0], f[1], f[2], f[3])
+                    ZrScreens.toyCard(p, art, w, h, line, footer, toy)
+                    advanceToy()
+                }
                 art != null -> ZrScreens.idleCard(p, art, w, h, line, footer)
                 ZrArtStore.settled || mode != Mode.READY -> ZrScreens.ownCompanionStatus(p, w, h, line, footer)
             }

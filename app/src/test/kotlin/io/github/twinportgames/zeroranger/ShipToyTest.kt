@@ -1,0 +1,99 @@
+package io.github.twinportgames.zeroranger
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShipToyTest {
+    private fun toy(ships: Int = 2, right: Int = 220) = ShipToy(ships).also { it.setField(20, 60, right, 260) }
+    private fun run(t: ShipToy, ms: Int) { repeat(ms / 16) { t.update(16) } }
+
+    @Test fun startsCentredAndUpright() {
+        val t = toy()
+        assertEquals(120f, t.x, 0.01f); assertEquals(160f, t.y, 0.01f)
+        assertEquals(0, t.frame); assertFalse(t.moving)
+    }
+
+    @Test fun missingTheShipGrabsNothing() {
+        val t = toy()
+        assertFalse(t.down(30, 70, 0)); assertFalse(t.grabbed)
+    }
+
+    @Test fun dragFollowsTheFingerWithTheGrabOffset() {
+        val t = toy()
+        assertTrue(t.down(125, 160, 0))
+        t.move(145, 190, 50)
+        assertEquals(140f, t.x, 0.01f); assertEquals(190f, t.y, 0.01f)
+    }
+
+    @Test fun dragStaysInsideTheField() {
+        val t = toy()
+        t.down(120, 160, 0); t.move(900, -900, 50)
+        assertEquals(220f, t.x, 0.01f); assertEquals(60f, t.y, 0.01f)
+    }
+
+    private fun flickRight(t: ShipToy) {
+        val c = t.x.toInt()
+        t.down(c, 160, 0); t.move(c + 20, 160, 20); t.move(c + 50, 160, 40); t.move(c + 80, 160, 60); t.up(65)
+    }
+
+    @Test fun flickGlidesThenStops() {
+        val t = toy(right = 2000); flickRight(t)
+        assertTrue(t.vx > 100f)
+        val x0 = t.x
+        run(t, 200); assertTrue(t.x > x0)
+        run(t, 8000)
+        assertFalse(t.moving); assertEquals(0f, t.vx, 0.001f)
+    }
+
+    @Test fun flickSpinsAndSettlesUpright() {
+        val t = toy(right = 2000); flickRight(t)
+        assertTrue(t.spinV > 1f)
+        run(t, 200); assertTrue("spinning shows a narrowed frame at some point", (0..60).any { run(t, 16); t.frame > 0 })
+        run(t, 10000)
+        assertEquals(0, t.frame); assertEquals(0f, t.spinV, 0.001f)
+        val rem = Math.abs(t.spin % ShipToy.TURN)
+        assertTrue(rem < 0.03f || ShipToy.TURN - rem < 0.03f)
+    }
+
+    @Test fun bouncesOffTheEdgeAndLosesSpeed() {
+        val t = toy(); flickRight(t)
+        var hit = false
+        repeat(200) { val before = t.vx; t.update(16); if (before > 0f && t.vx < 0f) { hit = true; assertTrue(-t.vx < before) } }
+        assertTrue(hit); assertTrue(t.x <= 220f)
+    }
+
+    @Test fun bankFollowsSidewaysSpeedAndNarrowsTheFrame() {
+        val t = toy(right = 2000); flickRight(t)
+        t.update(16); run(t, 80)
+        assertTrue(t.bank > 0.2f)
+        val r = toy(right = 2000); val c = r.x.toInt(); r.down(c, 160, 0); r.move(c - 20, 160, 20); r.move(c - 60, 160, 40); r.up(45); run(r, 80)
+        assertTrue(r.bank < -0.2f)
+    }
+
+    @Test fun tapSwapsTheShip() {
+        val t = toy()
+        t.down(120, 160, 0); assertTrue(t.up(120))
+        assertEquals(1, t.ship)
+        t.down(120, 160, 1000); assertTrue(t.up(1100))
+        assertEquals(0, t.ship)
+    }
+
+    @Test fun tapDoesNothingWithOneShip() {
+        val t = toy(1)
+        t.down(120, 160, 0); assertFalse(t.up(100)); assertEquals(0, t.ship)
+    }
+
+    @Test fun holdingStillBeforeReleaseGivesNoFlick() {
+        val t = toy()
+        t.down(120, 160, 0); t.move(160, 160, 20); t.move(200, 160, 40); t.up(400)
+        assertEquals(0f, t.vx, 0.001f)
+    }
+
+    @Test fun speedIsCapped() {
+        val t = toy()
+        t.down(120, 160, 0); t.move(130, 160, 1); t.move(220, 160, 2); t.up(3)
+        assertTrue(Math.hypot(t.vx.toDouble(), t.vy.toDouble()) <= ShipToy.MAX_V + 0.01)
+    }
+}
