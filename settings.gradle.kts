@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "twinport-zeroranger"
-include(":app", ":engine", ":core")
+include(":app", ":engine", ":core", ":twinport-companion-focus")

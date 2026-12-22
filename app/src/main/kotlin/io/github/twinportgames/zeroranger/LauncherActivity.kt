@@ -13,7 +13,7 @@ import android.view.MotionEvent
 import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
-import io.github.twinportgames.core.CompanionPresentation
+import io.github.twinportgames.companionfocus.CompanionHost as CompanionCover
 import io.github.twinportgames.zeroranger.data.DirSource
 import io.github.twinportgames.zeroranger.data.GameFiles
 import io.github.twinportgames.zeroranger.data.ImportException
@@ -37,7 +37,8 @@ class LauncherActivity : Activity() {
     private lateinit var main: LauncherView
     private var companionView: LauncherCompanionView? = null
     private var toy = ShipToy(0)
-    private var presentation: CompanionPresentation? = null
+    /** The launcher's own window on the second display and the focus guard (twinport-companion-focus): the bottom screen is ours while the launcher is in front. */
+    private lateinit var cover: CompanionCover
 
     private enum class Mode { FIRST, DAMAGED, READY }
     private enum class Page { MAIN, IMPORT, SETTINGS }
@@ -67,6 +68,11 @@ class LauncherActivity : Activity() {
             it.hide(android.view.WindowInsets.Type.systemBars())
             it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        cover = CompanionCover(
+            this,
+            content = { p -> LauncherCompanionView(p.context).also { companionView = it } },
+            onChanged = { showing -> if (!showing) companionView = null },
+        )
         refresh()
         // Only the first intent of this process: an activity recreated later must not replay the debug extras.
         if (!debugIntentHandled) { debugIntentHandled = true; handleDebugImport(intent) }
@@ -74,10 +80,16 @@ class LauncherActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleDebugImport(intent) }
 
-    /** The companion window goes away whenever the launcher is not in front, so it never stacks with the game's own. */
-    override fun onPause() { super.onPause(); presentation?.dismiss(); presentation = null; companionView = null }
-
-    override fun onResume() { super.onResume(); showCompanion(); refresh() }
+    // The companion window is up from start to stop (gone after Home), and the game's takes over from it without a gap when Play starts.
+    override fun onStart() { super.onStart(); cover.onStart() }
+    override fun onResume() { super.onResume(); cover.onResume(); refresh() }
+    override fun onPause() { super.onPause(); cover.onPause() }
+    override fun onStop() { super.onStop(); cover.onStop() }
+    override fun onDestroy() { cover.onFinish(); super.onDestroy() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); cover.onWindowFocusChanged(hasFocus) }
+    override fun onTopResumedActivityChanged(isTop: Boolean) { super.onTopResumedActivityChanged(isTop); cover.onTopResumedActivityChanged(isTop) }
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean { cover.trackKey(e); return super.dispatchKeyEvent(e) }
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { cover.trackMotion(ev); return super.dispatchGenericMotionEvent(ev) }
 
     // ---- state ----
 
@@ -231,16 +243,6 @@ class LauncherActivity : Activity() {
                 art != null -> ZrScreens.idleCard(p, art, w, h, line, footer)
                 ZrArtStore.settled || mode != Mode.READY -> ZrScreens.ownCompanionStatus(p, w, h, line, footer)
             }
-        }
-    }
-
-    private fun showCompanion() {
-        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-        val display: Display = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != Display.DEFAULT_DISPLAY } ?: return
-        presentation?.dismiss()
-        presentation = CompanionPresentation(this, display).also {
-            val v = LauncherCompanionView(it.context); companionView = v
-            it.setContentView(v); it.show()
         }
     }
 

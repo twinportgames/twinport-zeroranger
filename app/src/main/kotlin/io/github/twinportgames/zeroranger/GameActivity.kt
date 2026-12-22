@@ -27,7 +27,7 @@ import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.drawerlayout.widget.DrawerLayout
-import io.github.twinportgames.core.CompanionPresentation
+import io.github.twinportgames.companionfocus.CompanionHost as CompanionCover
 import io.github.twinportgames.core.ControlRotation
 import io.github.twinportgames.core.MenuModel
 import io.github.twinportgames.zeroranger.data.InstallVerifier
@@ -50,7 +50,9 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private var router: GamepadRouter? = null
     private var companion: ZrCompanion? = null
     private var rotatingSink: RotatingGamepadSink? = null
-    private var presentation: CompanionPresentation? = null
+    /** The companion window on the second display and the focus guard (twinport-companion-focus). */
+    private var cover: CompanionCover? = null
+    private var started = false
     private var drawer: DrawerLayout? = null
     private var drawerHost: FrameLayout? = null
     private var surfaceHolder: FrameLayout? = null
@@ -69,12 +71,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
     private val backCallback = OnBackInvokedCallback { handleBack() }
 
     private enum class Page { MAIN, SETTINGS }
-
-    private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = refreshCompanionTarget()
-        override fun onDisplayRemoved(displayId: Int) = refreshCompanionTarget()
-        override fun onDisplayChanged(displayId: Int) {}
-    }
 
     private val pushPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private val pusher = Runnable { pushPending.set(false); pushSnapshot() }
@@ -161,8 +157,11 @@ class GameActivity : Activity(), RunnerHost.Listener {
         }
 
         (getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(router!!.listener, handler)
-        dm.registerDisplayListener(displayListener, handler)
-        refreshCompanionTarget()
+        cover = CompanionCover(
+            this,
+            content = { p -> ZrCompanion(p.context, host(true)).also { companion = it; it.setAngle(gameAngle) }.view },
+            onChanged = ::onCompanionChanged,
+        )
         router!!.refresh()
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
     }
@@ -179,24 +178,19 @@ class GameActivity : Activity(), RunnerHost.Listener {
 
     // ---- companion screen ----
 
-    private fun refreshCompanionTarget() {
-        val display: Display? = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
-        val current = presentation?.display
-        if (display != null && current?.displayId == display.displayId) return
-        presentation?.dismiss(); presentation = null
+    /**
+     * The companion window came up on the second display (dual-screen mode: the drawer is locked away) or is not up (single-screen
+     * mode: the companion lives in the drawer). Called by the cover whenever that changes, also when the activity stops.
+     */
+    private fun onCompanionChanged(dual: Boolean) {
         drawerHost?.removeAllViews()
-        if (display != null) {
-            drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
-            presentation = CompanionPresentation(this, display).also {
-                val c = ZrCompanion(it.context, host(true)); companion = c
-                it.setContentView(c.view); it.show()
-            }
-        } else {
-            drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-            val c = ZrCompanion(this, host(false)); companion = c
-            drawerHost?.addView(c.view, ViewGroup.LayoutParams(-1, -1))
-            addDrawerTab()
-        }
+        surfaceHolder?.let { f -> f.findViewWithTag<View>("tab")?.let { f.removeView(it) } }
+        if (dual) { drawer?.closeDrawers(); drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED); return }
+        if (!started) return // stopped: nothing is shown anywhere until the next start
+        drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+        val c = ZrCompanion(this, host(false)); companion = c
+        drawerHost?.addView(c.view, ViewGroup.LayoutParams(-1, -1))
+        addDrawerTab()
     }
 
     /** A small tab on the game view opens the drawer in single-screen mode. */
@@ -213,6 +207,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
     /** Any focus change releases every held button so none stays stuck in the game (ADR 0015). */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        cover?.onWindowFocusChanged(hasFocus)
         router?.releaseAll()
         if (hasFocus && !menuOpen) router?.refresh()
     }
@@ -226,6 +221,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        cover?.trackKey(e)
         if (e.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e)
         if (menuOpen) return menuKey(e)
         // ADR 0015: every controller button goes to the game, Select included. Only the Android Back button opens our menu.
@@ -234,6 +230,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        cover?.trackMotion(ev)
         if (ev.source and InputDevice.SOURCE_JOYSTICK != 0 && ev.actionMasked == MotionEvent.ACTION_MOVE) {
             if (menuOpen) {
                 val y = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).let { if (it == 0f) ev.getAxisValue(MotionEvent.AXIS_Y) else it }
@@ -341,14 +338,23 @@ class GameActivity : Activity(), RunnerHost.Listener {
 
     // ---- lifecycle ----
 
+    override fun onTopResumedActivityChanged(isTop: Boolean) {
+        super.onTopResumedActivityChanged(isTop)
+        cover?.onTopResumedActivityChanged(isTop)
+    }
+
+    override fun onStart() { super.onStart(); started = true; cover?.onStart() }
+
     override fun onPause() {
         super.onPause()
+        cover?.onPause()
         runner?.paused = true
         router?.releaseAll()
     }
 
     override fun onResume() {
         super.onResume()
+        cover?.onResume()
         router?.refresh()
         runner?.paused = menuOpen
         handler.removeCallbacks(poller); handler.post(poller)
@@ -356,17 +362,16 @@ class GameActivity : Activity(), RunnerHost.Listener {
 
     /** The game saves only when it ends; a stopped app can be killed, so run its own save script (save_fb, what its Game End handler ends with) now. */
     override fun onStop() {
-        super.onStop(); handler.removeCallbacks(poller)
+        super.onStop(); started = false; cover?.onStop(); handler.removeCallbacks(poller) // the companion window leaves the second display: nothing of ours covers it after Home
         val ran = runner?.runScript("save_fb") ?: false
         android.util.Log.i("ZeroRanger", "save on stop: ${if (ran) "ran save_fb" else "not run"}")
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(poller)
-        if (::dm.isInitialized) dm.unregisterDisplayListener(displayListener)
         router?.let { (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(it.listener) }
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback)
-        presentation?.dismiss()
+        cover?.onFinish()
         runner?.shutdownAsync() // stops the runner off the UI thread; a later Play waits for it
         super.onDestroy()
     }
