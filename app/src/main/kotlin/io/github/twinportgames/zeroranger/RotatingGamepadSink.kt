@@ -9,7 +9,8 @@ import io.github.twinportgames.zeroranger.engine.Pad
  * Butterscotch sees an event, so the game still reads a real gamepad (ADR 0014). With [rotation] OFF every event passes through
  * unchanged. All methods run on the main thread.
  *
- * Face buttons and the D-pad are remapped by their physical position. The two sticks are merged into the game's left stick
+ * The D-pad is remapped by its physical position. Face buttons are not: they pass through exactly as with [ControlRotation.OFF] at every
+ * angle, and the player rebinds them in the game's own button-config menu. The two sticks are merged into the game's left stick
  * (ZeroRanger reads only gp_axislh/gp_axislv); the right stick is passed on rotated too. Shoulders, triggers, Start and Select
  * are not positional and pass through.
  */
@@ -41,7 +42,6 @@ class RotatingGamepadSink(private val inner: GamepadSink) : GamepadSink {
     }
 
     private fun map(button: Int): Int = when (button) {
-        in Pad.FACE1..Pad.FACE4 -> Pad.FACE1 + rotation.faceSlot(button - Pad.FACE1)
         in Pad.DPAD_UP..Pad.DPAD_RIGHT -> Pad.DPAD_UP + rotation.dpadSlot(button - Pad.DPAD_UP)
         else -> button
     }

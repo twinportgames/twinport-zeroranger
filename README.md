@@ -146,3 +146,4 @@ Test data written to the Duo during development was copied off with `run-as` and
 - Duo check: the companion's MULTIPLIER, LIVES, BOMBS and weapons follow the game within about a frame (before: up to ~0.5 s late); TIME updates about 10 times a second.
 - Duo check: the chosen ship icon sits centred on its own row, with the weapon icons centred on the row below.
 - Duo check: no orange artefact behind the first collected S (black backing under taken icons; cause not confirmed without a screenshot).
+- Duo check: rotate the game to tate 90, 180 and 270: face buttons behave as unrotated at every angle; D-pad and stick still turn with the picture.

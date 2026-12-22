@@ -27,13 +27,27 @@ class RotatingGamepadSinkTest {
         assertEquals(0.5f, rec.axes[0], 1e-6f); assertEquals(-0.5f, rec.axes[1], 1e-6f); assertEquals(0.25f, rec.axes[2], 1e-6f)
     }
 
-    @Test fun rightTurnMapsFaceButtonsAndDpadByPosition() {
+    @Test fun rightTurnMapsDpadByPositionAndLeavesFaceButtonsAlone() {
         sink.setRotation(ControlRotation.RIGHT)
-        sink.gamepadButton(0, Pad.FACE2, true) // east button is at the bottom now: A
+        sink.gamepadButton(0, Pad.FACE2, true) // face buttons are not remapped: the player rebinds them in the game
         sink.gamepadButton(0, Pad.DPAD_LEFT, true) // device left is the picture's up
         sink.gamepadButton(0, Pad.SHOULDER_R, true) // not positional
         sink.gamepadButton(0, Pad.START, true)
-        assertEquals(listOf("button 0 down", "button 12 down", "button 5 down", "button 9 down"), rec.events)
+        assertEquals(listOf("button 1 down", "button 12 down", "button 5 down", "button 9 down"), rec.events)
+    }
+
+    @Test fun faceButtonsAreTheSameAtEveryAngleWhileDpadAndStickTurn() {
+        for ((angle, dpadLeftBecomes) in listOf(0.0 to Pad.DPAD_LEFT, 90.0 to Pad.DPAD_UP, 180.0 to Pad.DPAD_RIGHT, 270.0 to Pad.DPAD_DOWN)) {
+            val r = Recorder(); val s = RotatingGamepadSink(r); s.gamepadConnected(0, "pad")
+            s.setRotation(ControlRotation.forGameAngle(angle)); r.events.clear()
+            for (b in Pad.FACE1..Pad.FACE4) s.gamepadButton(0, b, true)
+            s.gamepadButton(0, Pad.DPAD_LEFT, true)
+            assertEquals("face buttons at $angle", listOf("button 0 down", "button 1 down", "button 2 down", "button 3 down"), r.events.take(4))
+            assertEquals("dpad left at $angle", "button $dpadLeftBecomes down", r.events[4])
+            s.gamepadAxis(0, 0, -1f)   // stick pushed device-left
+            val moved = angle != 0.0
+            assertEquals("stick at $angle", moved, r.axes[0] != -1f)
+        }
     }
 
     @Test fun rightStickPushedDeviceLeftMovesTheShipUp() {
@@ -52,13 +66,13 @@ class RotatingGamepadSinkTest {
 
     @Test fun changingTheModeReleasesHeldButtonsUnderTheOldMapping() {
         sink.setRotation(ControlRotation.RIGHT)
-        sink.gamepadButton(0, Pad.FACE2, true) // sent as button 0
+        sink.gamepadButton(0, Pad.DPAD_LEFT, true) // sent as DPAD_UP (12)
         rec.events.clear()
         sink.setRotation(ControlRotation.OFF)
-        assertEquals(listOf("button 0 up"), rec.events)
+        assertEquals(listOf("button 12 up"), rec.events)
         rec.events.clear()
-        sink.gamepadButton(0, Pad.FACE2, false) // the physical release arrives later: nothing sticks, mapped under OFF
-        assertEquals(listOf("button 1 up"), rec.events)
+        sink.gamepadButton(0, Pad.DPAD_LEFT, false) // the physical release arrives later: nothing sticks, mapped under OFF
+        assertEquals(listOf("button 14 up"), rec.events)
     }
 
     @Test fun changingTheModeResendsTheSticks() {
