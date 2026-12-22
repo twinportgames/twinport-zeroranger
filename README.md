@@ -148,3 +148,13 @@ Test data written to the Duo during development was copied off with `run-as` and
 - Duo check: no orange artefact behind the first collected S (black backing under taken icons; cause not confirmed without a screenshot).
 - Duo check: rotate the game to tate 90, 180 and 270: face buttons behave as unrotated at every angle; D-pad and stick still turn with the picture.
 - Duo check: in a boss fight the companion hides TIME just as the top screen does (the game sets `global.timer_wave_active` to 0 there). TIME needs `timer_wave_goal` above 0, `controller_hud.multiplier_mode` not 2 or -2, and `timer_wave_active` equal to 1. Not mirrored: `global.difficulty`, which the disassembly of `controller_hud_Draw_0` tests as `difficulty < 0` (not `>= 0`).
+- Duo check: the three focus modes (`adb shell settings get system screen_focus_lock` is 0 Auto, 1 locked top, 2 locked bottom; change it in the Retroid settings): in each, the pad drives the launcher menu and the game, also after a tap on the companion. Locked bottom: the companion window forwards the pad to the game, and the game does not pause. In tate 90, 180 and 270 the forwarded D-pad and stick still turn and the face buttons still pass through.
+- Duo check: `adb shell dumpsys input | grep FocusedDisplayId` reads 0 after taps on the companion and on the lower screen's navigation bar (Auto and top-lock modes).
+- Duo check: Home clears display 2 (no companion window left); coming back from Recents puts it back.
+- Duo check: Play from the launcher shows no Cocoon flash on the lower screen between the launcher's companion and the game's.
+- Duo check: the launcher's toy ship still answers touch on the companion after the window was rebuilt (Home and back, or Play and quit to the launcher).
+- Duo check: random-dependent behaviour (the game's own random generator) still plays normally with the 64-bit bitwise operators; nothing crashes, and a failed requirement in `logs/latest.log` names the code entry, object and offset.
+
+## Runner note
+
+The runner's bitwise operators now work on 64-bit integers as GameMaker's do (patches 0020 and 0021, a native test in `tests/native/run_bitwise_test.sh` inside the Butterscotch checkout). Behaviour that depends on random numbers, or on any other bitwise arithmetic, may change slightly: it now matches the PC game.
