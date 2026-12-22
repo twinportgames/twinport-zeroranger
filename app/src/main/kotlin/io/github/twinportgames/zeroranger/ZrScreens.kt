@@ -131,6 +131,15 @@ object ZrScreens {
 
     // ---- logo and file status card (launcher companion, and the stage companion before the HUD exists) ----
 
+    private const val IDLE_BOX_H = 64; private const val LINE_H = 10; private const val LINE_GAP = 10
+
+    /** Offsets from the box top of the logo and of the status line (null without one), whole pixels, so the logo, or the logo with its line under it, has equal margins above and below in a box [IDLE_BOX_H] high (an odd leftover goes below). */
+    fun idleLayout(logoH: Int, hasLine: Boolean): Pair<Int, Int?> {
+        val block = logoH + if (hasLine) LINE_GAP + LINE_H else 0
+        val top = (IDLE_BOX_H - block) / 2
+        return top to if (hasLine) top + logoH + LINE_GAP else null
+    }
+
     fun idleCard(p: Pen, a: ZrArt, w: Int, h: Int, line: String?, footer: String?) {
         val cx = w / 2; val cy = h / 2
         emblem(p, a, cx, cy)
@@ -138,8 +147,9 @@ object ZrScreens {
         val y0 = cy - 32; val y1 = cy + 31
         p.rect(cx - half + 4, y0 + 4, cx + half - 5, y1 - 4, K)
         corners(p, a, cx - half, y0, cx + half - 1, y1, false)
-        p.bitmap(a.logoSmall, cx - a.logoSmall.width / 2, y0 + 10)
-        line?.let { p.center(a.white, cx, y0 + 40, it, PEACH) }
+        val (logoDy, lineDy) = idleLayout(a.logoSmall.height, line != null)
+        p.bitmap(a.logoSmall, cx - a.logoSmall.width / 2, y0 + logoDy)
+        line?.let { p.center(a.white, cx, y0 + lineDy!!, it, PEACH) }
         footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
     }
 
@@ -158,7 +168,7 @@ object ZrScreens {
         corners(p, a, x0, y0, x1, y1, false)
         val frames = a.toyShips.getOrNull(toy.ship) ?: a.toyShips[0]
         val b = frames[toy.frame.coerceIn(0, frames.size - 1)]
-        p.bitmap(b, Math.round(toy.x) - b.width / 2, Math.round(toy.y) - b.height / 2)
+        p.bitmapRolled(b, Math.round(toy.x) - b.width / 2, Math.round(toy.y) - b.height / 2, toy.tilt)
         footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
     }
 

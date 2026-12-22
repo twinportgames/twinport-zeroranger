@@ -96,4 +96,32 @@ class ShipToyTest {
         t.down(120, 160, 0); t.move(130, 160, 1); t.move(220, 160, 2); t.up(3)
         assertTrue(Math.hypot(t.vx.toDouble(), t.vy.toDouble()) <= ShipToy.MAX_V + 0.01)
     }
+
+    @Test fun tiltLeansTowardTheDirectionOfTravelAndLevelsOut() {
+        val right = toy(right = 2000); flickRight(right); run(right, 80)
+        assertTrue("right flick leans clockwise", right.tilt > 0.1f)
+        val left = toy(right = 2000); val c = left.x.toInt()
+        left.down(c, 160, 0); left.move(c - 20, 160, 20); left.move(c - 50, 160, 40); left.move(c - 80, 160, 60); left.up(65); run(left, 80)
+        assertTrue("left flick leans counter-clockwise", left.tilt < -0.1f)
+        assertEquals(-right.tilt.toDouble(), left.tilt.toDouble(), 0.15)
+        run(right, 12000); run(left, 12000)
+        assertFalse(right.moving); assertFalse(left.moving)
+        assertEquals(0f, right.tilt, 0.02f); assertEquals(0f, left.tilt, 0.02f)
+    }
+
+    @Test fun tiltFollowsTheFingerWhileDraggingAndSteadyWhenStill() {
+        val t = toy(right = 2000)
+        val c = t.x.toInt()
+        t.down(c, 160, 0); t.move(c - 20, 160, 16); t.move(c - 50, 160, 32); t.update(16); t.update(16); t.update(16)
+        assertTrue(t.tilt < 0f)
+        t.move(c - 50, 160, 600); t.move(c - 50, 160, 616); t.move(c - 50, 160, 632); t.move(c - 50, 160, 648); repeat(60) { t.update(16) }
+        assertEquals(0f, t.tilt, 0.2f)
+    }
+
+    @Test fun idleLogoHasEqualMarginsInItsBox() {
+        val (top, none) = ZrScreens.idleLayout(22, false)
+        assertEquals(null, none); assertEquals(64 - 22 - top, top)
+        val (t2, line) = ZrScreens.idleLayout(22, true)
+        assertEquals(64 - (line!! + 10), t2)
+    }
 }

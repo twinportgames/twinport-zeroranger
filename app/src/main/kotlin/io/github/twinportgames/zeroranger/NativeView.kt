@@ -59,6 +59,14 @@ class Pen(private val canvas: Canvas, private val hits: MutableList<Hit>) {
         canvas.drawBitmap(b, x.toFloat(), y.toFloat(), bmp)
     }
 
+    /** [b] rolled by [radians] (clockwise positive) about its centre, its unrotated top-left at [x], [y]. */
+    fun bitmapRolled(b: Bitmap, x: Int, y: Int, radians: Float) {
+        canvas.save()
+        canvas.rotate(Math.toDegrees(radians.toDouble()).toFloat(), x + b.width / 2f, y + b.height / 2f)
+        bitmap(b, x, y)
+        canvas.restore()
+    }
+
     fun text(f: SpriteFace, x: Int, y: Int, s: String, color: Int): Int {
         var cx = x
         for (c in s) {

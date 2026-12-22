@@ -21,7 +21,7 @@ class ShipToy(val shipCount: Int) {
     /** The turn about the ship's own vertical axis, in radians; spins freely after a flick and then settles upright. */
     var spin = 0f; private set
     var spinV = 0f; private set
-    /** Lean from the sideways speed, -1..1. */
+    /** Bank from the sideways speed, -1 (full left) to 1 (full right); eases back to 0 once the ship stops. */
     var bank = 0f; private set
     var grabbed = false; private set
     var ship = 0; private set
@@ -44,8 +44,11 @@ class ShipToy(val shipCount: Int) {
 
     private fun settleTarget(): Float = (spin / TURN).roundToInt() * TURN
 
-    /** 0 (upright, widest) to [LEAN_STEPS] (edge on): how far the sprite narrows, from the spin and the bank together. */
-    val lean get() = maxOf(1f - abs(cos(spin.toDouble()).toFloat()), abs(bank) * BANK_LEAN).coerceIn(0f, 1f)
+    /** 0 (upright, widest) to 1 (edge on): how far the sprite narrows from the spin. The bank shows as [tilt], not as narrowing, so left and right differ. */
+    val lean get() = (1f - abs(cos(spin.toDouble()).toFloat())).coerceIn(0f, 1f)
+
+    /** The sprite's roll in radians, clockwise positive: toward the direction of sideways travel (right leans right, left leans left), level at rest. */
+    val tilt get() = bank * MAX_TILT
 
     /** Index into the ship's banking frames: 0 is the widest frame, [LEAN_STEPS] the narrowest. */
     val frame get() = (lean * LEAN_STEPS).roundToInt().coerceIn(0, LEAN_STEPS)
@@ -135,7 +138,7 @@ class ShipToy(val shipCount: Int) {
         const val SWAP_SPIN = 14f
         const val BANK_V = 260f
         const val BANK_RATE = 9f
-        const val BANK_LEAN = 0.85f
+        const val MAX_TILT = 0.5f
         const val DRAG = 1.1f
         const val SPIN_DRAG = 1.6f
         const val BOUNCE = 0.72f
