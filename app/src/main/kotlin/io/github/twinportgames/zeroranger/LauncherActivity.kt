@@ -59,7 +59,7 @@ class LauncherActivity : Activity() {
         super.onCreate(savedInstanceState)
         paths = AppPaths(this)
         settings = Settings(SharedPrefsStore(this))
-        version = "TWINPORT V" + (packageManager.getPackageInfo(packageName, 0).versionName ?: "")
+        version = "TWINPORT V" + (packageManager.getPackageInfo(packageName, 0).versionName ?: "").uppercase() // the bitmap font has no lowercase ("-rc1" drew as "- 1")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         main = LauncherView()
         setContentView(main)
