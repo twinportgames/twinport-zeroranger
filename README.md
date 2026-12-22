@@ -147,3 +147,4 @@ Test data written to the Duo during development was copied off with `run-as` and
 - Duo check: the chosen ship icon sits centred on its own row, with the weapon icons centred on the row below.
 - Duo check: no orange artefact behind the first collected S (black backing under taken icons; cause not confirmed without a screenshot).
 - Duo check: rotate the game to tate 90, 180 and 270: face buttons behave as unrotated at every angle; D-pad and stick still turn with the picture.
+- Duo check: in a boss fight the companion hides TIME just as the top screen does (the game sets `global.timer_wave_active` to 0 there). TIME needs `timer_wave_goal` above 0, `controller_hud.multiplier_mode` not 2 or -2, and `timer_wave_active` equal to 1. Not mirrored: `global.difficulty`, which the disassembly of `controller_hud_Draw_0` tests as `difficulty < 0` (not `>= 0`).

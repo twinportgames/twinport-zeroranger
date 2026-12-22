@@ -17,6 +17,7 @@ object ZrHud {
     fun read(
         hudPresent: Boolean, entryOne: Double, dreaming: Double, determination: Double, lives: Double, bombs: Double,
         multiplier: Double, timerGoal: Double, timerSeconds: Double, timerFrames: Double,
+        timerActive: Double = 1.0, multiplierMode: Double = Double.NaN,
     ): Values? {
         if (!hudPresent) return null
         val playerOne = entryOne == 1.0
@@ -28,9 +29,17 @@ object ZrHud {
             else -> null
         }
         val shownBombs = if (playerOne && dreaming > 0 && !bombs.isNaN() && bombs >= 0) bombs.toInt() else null
-        val shownClock = if (timerGoal > 0 && !timerSeconds.isNaN()) clock(timerSeconds, if (timerFrames.isNaN()) 0.0 else timerFrames) else null
+        val shownClock = if (clockShown(timerGoal, timerActive, multiplierMode) && !timerSeconds.isNaN()) clock(timerSeconds, if (timerFrames.isNaN()) 0.0 else timerFrames) else null
         return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock)
     }
+
+    /**
+     * Whether controller_hud_Draw_0 draws the clock: global.timer_wave_goal above 0, controller_hud.multiplier_mode not 2 or -2, and the
+     * clock text itself only while global.timer_wave_active is 1 (the bosses set it to 0). It also tests global.difficulty (the disassembly
+     * reads `difficulty < 0`); that is not mirrored here, see the notes in README.
+     */
+    fun clockShown(goal: Double, active: Double, multiplierMode: Double): Boolean =
+        goal > 0 && active == 1.0 && multiplierMode != 2.0 && multiplierMode != -2.0
 
     /**
      * What draw_multiplier shows for global.multiplier_one: the game adds 10 outside dream stages and reads the sum in tenths ("x1.0" at 0), and adds 1 in a dream stage
