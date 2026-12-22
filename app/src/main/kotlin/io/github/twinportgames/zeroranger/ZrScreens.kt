@@ -75,6 +75,26 @@ object ZrScreens {
         }
     }
 
+    // ---- companion in a stage: pure layout, so tests can check the centring ----
+
+    const val SLOT = 23; const val WEAPON_W = 16; private const val WEAPON_GAP = 8; private const val SLOT_STEP = 34
+
+    /** Left edge of an item [w] wide centred on [cx]; the margins either side differ by at most one pixel. */
+    fun centredX(cx: Int, w: Int): Int = cx - w / 2
+
+    /** Left edges of [n] weapon icons ([WEAPON_W] wide, [WEAPON_GAP] apart) as one row centred on [cx]. */
+    fun weaponRowXs(cx: Int, n: Int): IntArray {
+        val total = n * WEAPON_W + (n - 1).coerceAtLeast(0) * WEAPON_GAP
+        val x0 = centredX(cx, total)
+        return IntArray(n) { x0 + it * (WEAPON_W + WEAPON_GAP) }
+    }
+
+    /** The [SLOT] square (x, y) of collectible [i] of [n], the row centred on [cx], top at [y]. */
+    fun collectibleSlot(cx: Int, i: Int, n: Int, y: Int): IntArray {
+        val rowW = (n - 1) * SLOT_STEP + SLOT
+        return intArrayOf(centredX(cx, rowW) + i * SLOT_STEP, y)
+    }
+
     // ---- companion in a stage ----
 
     /**
@@ -98,21 +118,22 @@ object ZrScreens {
             m.bombs?.let { n -> p.text(art.white, 8, 30, "BOMBS", TEAL); p.text(art.score, 50, 28, n.toString(), PEACH) }
             val my = if (portrait) 88 else 64
             m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s) }
-            // the chosen ship, then the owned weapons, as one centred row of the game's own icons
+            // the chosen ship centred on its own row, the owned weapons centred on the row below, then the stage's collectibles
             val shipIcon = m.ship?.let { art.ships.getOrNull(it) }
             val weaponIcons = m.weapons.mapNotNull { art.powerups.getOrNull(it) }
-            val gap = 8
-            val widths = (shipIcon?.width ?: 0) + (if (shipIcon != null && weaponIcons.isNotEmpty()) 12 else 0) + weaponIcons.size * 16 + (weaponIcons.size - 1).coerceAtLeast(0) * gap
-            var x = cx - widths / 2
             val ry = my + 62
-            if (shipIcon != null) { p.bitmap(shipIcon, x, ry + 2, ORANGE); x += shipIcon.width + 12 }
-            for (b in weaponIcons) { p.bitmap(b, x, ry); x += 16 + gap }
+            if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), ry + 2, ORANGE)
+            val wy = if (shipIcon != null) ry + 22 else ry
+            weaponRowXs(cx, weaponIcons.size).forEachIndexed { i, x -> p.bitmap(weaponIcons[i], x, wy) }
             // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in teal while not
             m.collectibles?.let { c ->
-                val step = 34; val ty = ry + 34
+                val ty = wy + 28
                 c.forEachIndexed { i, taken ->
                     val b = if (taken) art.bonus else art.bonusHide
-                    p.bitmap(b, cx + (i - (c.size - 1) / 2f).times(step).toInt() - b.width / 2, ty + (23 - b.height) / 2, if (taken) null else TEAL)
+                    val slot = collectibleSlot(cx, i, c.size, ty)
+                    // a black backing under a taken icon, so nothing of the emblem behind shows through its gaps
+                    if (taken) p.rect(slot[0], slot[1], slot[0] + SLOT - 1, slot[1] + SLOT - 1, K)
+                    p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, if (taken) null else TEAL)
                 }
             }
         } else {

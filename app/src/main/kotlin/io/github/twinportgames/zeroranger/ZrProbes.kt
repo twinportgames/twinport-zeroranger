@@ -26,6 +26,8 @@ object ZrProbes {
 
     /** global.tate_angle is the game's own screen orientation (0, 90, 180 or 270). The rest feed the game's HUD (see [ZrHud]). */
     val GLOBALS = listOf("tate_angle", "multiplier_one", "timer_wave", "timer_wave_frames", "timer_wave_goal", "entry_one", "dreaming", "determination", "fb_fire", "gunb_one", "gunc_one", "gund_one")
+    /** The stage clock changes every frame; it is shown a few times a second, not every frame. */
+    val SLOW_GLOBALS = setOf("timer_wave", "timer_wave_frames")
     val ARRAYS = listOf(ArrayProbe("player_lives", 0), ArrayProbe("player_ship", 0))
     val OBJECT_VARS = emptyList<ObjectVarProbe>()
     /** The HUD draws bombs only in dream stages, from controller_dream.bombs[0]. */

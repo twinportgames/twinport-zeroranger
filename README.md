@@ -143,3 +143,6 @@ Test data written to the Duo during development was copied off with `run-as` and
 
 - Duo check: the launcher toy ship leans toward its sideways movement (flick or drag left leans left, right leans right) and levels out once it stops.
 - Duo check: the ZeroRanger logo on the companion card sits with equal space above and below in its box.
+- Duo check: the companion's MULTIPLIER, LIVES, BOMBS and weapons follow the game within about a frame (before: up to ~0.5 s late); TIME updates about 10 times a second.
+- Duo check: the chosen ship icon sits centred on its own row, with the weapon icons centred on the row below.
+- Duo check: no orange artefact behind the first collected S (black backing under taken icons; cause not confirmed without a screenshot).

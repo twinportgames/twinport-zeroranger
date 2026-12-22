@@ -76,8 +76,17 @@ class GameActivity : Activity(), RunnerHost.Listener {
         override fun onDisplayChanged(displayId: Int) {}
     }
 
+    private val pushPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pusher = Runnable { pushPending.set(false); pushSnapshot() }
+
+    /** Render thread, right after a step that changed a probed value: one UI post at a time, so the companion redraws within a frame. */
+    override fun onSnapshotChanged() { if (pushPending.compareAndSet(false, true)) handler.post(pusher) }
+
     private val poller = object : Runnable {
-        override fun run() {
+        override fun run() { pushSnapshot(); handler.postDelayed(this, 400) }
+    }
+
+    private fun pushSnapshot() {
             runner?.let { r ->
                 val snap = r.snapshot
                 // The game's own screen orientation (global.tate_angle) drives the controller rotation and the companion's turn.
@@ -87,8 +96,6 @@ class GameActivity : Activity(), RunnerHost.Listener {
                 applyRotation()
                 companion?.onSnapshot(snap)
             }
-            handler.postDelayed(this, 400)
-        }
     }
 
     private val host = { wide: Boolean ->
@@ -114,7 +121,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         StaleSettings.clean(paths.activeSlotDir)
         val r = RunnerHost(
             File(manifest.dir, "data.win").path, paths.activeSlotDir.path, paths.logFile.path,
-            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, ZrProbes.LISTS, this,
+            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, ZrProbes.LISTS, this, ZrProbes.SLOW_GLOBALS,
         )
         runner = r
         // The companion's art (weapon icons, fonts, emblem) is read from the user's own data.win, off the render thread; nothing is stored.

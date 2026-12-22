@@ -53,12 +53,16 @@ class RunnerHost(
     private val presenceObjects: List<String> = emptyList(),
     private val listProbes: List<ListProbe> = emptyList(),
     private val listener: Listener,
+    /** Globals (by name) that change every frame and only need showing a few times a second, such as the stage clock. They never trigger a publish on their own between [SLOW_EVERY] frames. */
+    private val slowGlobals: Set<String> = emptySet(),
 ) : GamepadSink {
     interface Listener {
         /** The game asked to exit (game_end). Called on the render thread. */
         fun onGameExited()
         /** The runner could not start. Called on the render thread. */
         fun onStartFailed()
+        /** A probed value changed (or the fps figure did): [RunnerHost.snapshot] holds the new values. Called on the render thread right after the step; post to the UI thread from here. */
+        fun onSnapshotChanged() {}
     }
 
     private val exec: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ButterscotchGL") }
@@ -189,22 +193,14 @@ class RunnerHost(
                     ButterscotchNative.CONTINUE, ButterscotchNative.CONTINUE_NO_SWAP -> {
                         if (status == ButterscotchNative.CONTINUE) { egl.swapBuffers(); fpsFrames++ }
                         frames++
-                        if (frames % 10 == 0) {
+                        if (status == ButterscotchNative.CONTINUE) {
                             val now = System.nanoTime()
                             if (now - fpsSince >= 500_000_000L) {
                                 fps = (fpsFrames * 1_000_000_000L / (now - fpsSince)).toInt()
                                 fpsFrames = 0; fpsSince = now
                             }
-                            snapshot = RunnerSnapshot(
-                                fps, ButterscotchNative.getCurrentRoomIndex(),
-                                DoubleArray(globalNames.size) { ButterscotchNative.peekGlobalReal(globalNames[it]) },
-                                DoubleArray(arrayProbes.size) { i -> arrayProbes[i].let { ButterscotchNative.peekGlobalArrayReal(it.variableName, it.index) } },
-                                DoubleArray(objectProbes.size) { i -> objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) } },
-                                DoubleArray(objectArrayProbes.size) { i -> objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) } },
-                                IntArray(presenceObjects.size) { ButterscotchNative.countObjectInstances(presenceObjects[it]) },
-                                DoubleArray(listProbes.size) { i -> listProbes[i].let { ButterscotchNative.peekGlobalListReal(it.variableName, it.index) } },
-                            )
                         }
+                        if (readProbes(frames, fps)) listener.onSnapshotChanged()
                         val hz = ButterscotchNative.getTargetFrameHz().toLong()
                         if (hz > 0) pace(start + 1_000_000_000L / hz)
                     }
@@ -219,6 +215,37 @@ class RunnerHost(
         }
     }
 
+    // ---- probes: read once per game step into reused arrays; a new snapshot is built (and the UI told) only when something changed ----
+    private val curG = DoubleArray(globalNames.size); private val prevG = DoubleArray(globalNames.size) { Double.NaN }
+    private val curA = DoubleArray(arrayProbes.size); private val prevA = DoubleArray(arrayProbes.size) { Double.NaN }
+    private val curV = DoubleArray(objectProbes.size); private val prevV = DoubleArray(objectProbes.size) { Double.NaN }
+    private val curO = DoubleArray(objectArrayProbes.size); private val prevO = DoubleArray(objectArrayProbes.size) { Double.NaN }
+    private val curP = IntArray(presenceObjects.size); private val prevP = IntArray(presenceObjects.size) { -1 }
+    private val curL = DoubleArray(listProbes.size); private val prevL = DoubleArray(listProbes.size) { Double.NaN }
+    private val slowIdx = BooleanArray(globalNames.size) { globalNames[it] in slowGlobals }
+    private var publishedFps = -1
+    private var publishedRoom = Int.MIN_VALUE
+
+    /** Reads every probe (a few native lookups, no allocation) and publishes a snapshot when a value changed. Render thread, right after the step. */
+    private fun readProbes(frame: Int, fps: Int): Boolean {
+        for (i in curG.indices) curG[i] = ButterscotchNative.peekGlobalReal(globalNames[i])
+        for (i in curA.indices) curA[i] = arrayProbes[i].let { ButterscotchNative.peekGlobalArrayReal(it.variableName, it.index) }
+        for (i in curV.indices) curV[i] = objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) }
+        for (i in curO.indices) curO[i] = objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) }
+        for (i in curP.indices) curP[i] = ButterscotchNative.countObjectInstances(presenceObjects[i])
+        for (i in curL.indices) curL[i] = listProbes[i].let { ButterscotchNative.peekGlobalListReal(it.variableName, it.index) }
+        val room = ButterscotchNative.getCurrentRoomIndex()
+        val fast = ProbeDiff.differs(curA, prevA) || ProbeDiff.differs(curV, prevV) || ProbeDiff.differs(curO, prevO) ||
+            ProbeDiff.differs(curP, prevP) || ProbeDiff.differs(curL, prevL) || ProbeDiff.differs(curG, prevG, slowIdx, false) ||
+            fps != publishedFps || room != publishedRoom
+        val slow = frame % SLOW_EVERY == 0 && ProbeDiff.differs(curG, prevG, slowIdx, true)
+        if (!fast && !slow) return false
+        curG.copyInto(prevG); curA.copyInto(prevA); curV.copyInto(prevV); curO.copyInto(prevO); curP.copyInto(prevP); curL.copyInto(prevL)
+        publishedFps = fps; publishedRoom = room
+        snapshot = RunnerSnapshot(fps, room, curG.copyOf(), curA.copyOf(), curV.copyOf(), curO.copyOf(), curP.copyOf(), curL.copyOf())
+        return true
+    }
+
     private fun drainInput() {
         while (true) (queue.poll() ?: break).run()
     }
@@ -231,6 +258,8 @@ class RunnerHost(
 
     companion object {
         private const val TAG = "RunnerHost"
+        /** The slow probes (the stage clock) are published at most this often, in frames. */
+        const val SLOW_EVERY = 6
         /** One runner at a time per process. */
         private val gate = java.util.concurrent.Semaphore(1)
     }
@@ -239,4 +268,21 @@ class RunnerHost(
     fun shutdownAsync() { Thread({ shutdown() }, "RunnerShutdown").start() }
 
     private fun releaseGate() { if (holdsGate) { holdsGate = false; gate.release() } }
+}
+
+/** Change tests for the probe arrays: NaN equals NaN, nothing is allocated. */
+object ProbeDiff {
+    fun differs(a: DoubleArray, b: DoubleArray): Boolean {
+        for (i in a.indices) if (a[i].toRawBits() != b[i].toRawBits() && !(a[i].isNaN() && b[i].isNaN())) return true
+        return false
+    }
+    fun differs(a: IntArray, b: IntArray): Boolean {
+        for (i in a.indices) if (a[i] != b[i]) return true
+        return false
+    }
+    /** Only the entries whose [mask] equals [want] are compared. */
+    fun differs(a: DoubleArray, b: DoubleArray, mask: BooleanArray, want: Boolean): Boolean {
+        for (i in a.indices) if (mask[i] == want && a[i].toRawBits() != b[i].toRawBits() && !(a[i].isNaN() && b[i].isNaN())) return true
+        return false
+    }
 }

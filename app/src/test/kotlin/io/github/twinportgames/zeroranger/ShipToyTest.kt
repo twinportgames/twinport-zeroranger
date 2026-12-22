@@ -124,4 +124,26 @@ class ShipToyTest {
         val (t2, line) = ZrScreens.idleLayout(22, true)
         assertEquals(64 - (line!! + 10), t2)
     }
+
+    @Test fun companionRowsAreCentred() {
+        for (w in listOf(240, 320)) {
+            val cx = w / 2
+            for (iw in listOf(13, 15, 16, 23)) { val x = ZrScreens.centredX(cx, iw); assertTrue(Math.abs(x - (w - (x + iw))) <= 1) }
+            for (n in 0..6) {
+                val xs = ZrScreens.weaponRowXs(cx, n)
+                if (n > 0) assertTrue(Math.abs(xs[0] - (w - (xs[n - 1] + ZrScreens.WEAPON_W))) <= 1)
+            }
+            val first = ZrScreens.collectibleSlot(cx, 0, 3, 0)[0]; val last = ZrScreens.collectibleSlot(cx, 2, 3, 0)[0] + ZrScreens.SLOT
+            assertTrue(Math.abs(first - (w - last)) <= 1)
+        }
+    }
+
+    @Test fun probeDiffIgnoresNaNAndSeesChanges() {
+        val a = doubleArrayOf(1.0, Double.NaN); val b = doubleArrayOf(1.0, Double.NaN)
+        assertFalse(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b))
+        b[0] = 2.0; assertTrue(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b))
+        val slow = booleanArrayOf(true, false)
+        assertFalse(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b, slow, false))
+        assertTrue(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b, slow, true))
+    }
 }
