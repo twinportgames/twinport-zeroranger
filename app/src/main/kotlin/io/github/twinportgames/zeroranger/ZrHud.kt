@@ -11,7 +11,10 @@ package io.github.twinportgames.zeroranger
  * Score is not part of this HUD and is not read. Everything is hidden when the HUD object does not exist (title, menus, cutscenes).
  */
 object ZrHud {
-    data class Values(val lives: Int?, val bombs: Int?, val multiplier: String?, val clock: String?) {
+    /** The multiplier's fill, as draw_multiplier reads it: [juice] out of [jmax]. */
+    data class Gauge(val juice: Double, val jmax: Int)
+
+    data class Values(val lives: Int?, val bombs: Int?, val multiplier: String?, val clock: String?, val gauge: Gauge? = null) {
         val isEmpty: Boolean get() = lives == null && bombs == null && multiplier == null && clock == null
     }
 
@@ -19,6 +22,7 @@ object ZrHud {
         hudPresent: Boolean, entryOne: Double, dreaming: Double, determination: Double, lives: Double, bombs: Double,
         multiplier: Double, timerGoal: Double, timerSeconds: Double, timerFrames: Double,
         multiplierMode: Double = Double.NaN, difficulty: Double = Double.NaN,
+        juiceOne: Double = Double.NaN, juiceShow: Double = Double.NaN,
     ): Values? {
         if (!hudPresent) return null
         val playerOne = entryOne == 1.0
@@ -36,7 +40,7 @@ object ZrHud {
             multiplierMode == 2.0 || multiplierMode == -2.0 -> countdown(timerGoal, timerSeconds, frames)
             else -> clock(timerSeconds, frames)
         }
-        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock)
+        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock, gauge(difficulty, juiceOne, juiceShow))
     }
 
     /**
@@ -45,6 +49,27 @@ object ZrHud {
      * stopped time stays on the HUD, and multiplier_mode 2 or -2 switches it to the time left ([countdown]). An unreadable difficulty does not hide it.
      */
     fun clockShown(goal: Double, difficulty: Double): Boolean = goal > 0 && !(difficulty >= 0)
+
+    /**
+     * The multiplier's gauge as draw_multiplier picks it: global.juice_one out of 500, or while global.difficulty is above 0 the eased controller_hud.juice_show
+     * (out of 512 when global.difficulty is 1, the game's own switch). Null while the value is unreadable.
+     */
+    fun gauge(difficulty: Double, juiceOne: Double, juiceShow: Double): Gauge? {
+        val harder = difficulty > 0
+        val juice = if (harder) juiceShow else juiceOne
+        if (juice.isNaN()) return null
+        return Gauge(juice, if (difficulty == 1.0) 512 else 500)
+    }
+
+    /**
+     * How many rows, counted from the foot of a digit [digitH] tall, draw_multiplier redraws in the fill colour: none at or below 0, the whole digit at or
+     * above [jmax], otherwise floor(0.5 + juice * digitH / (jmax * 2)) * 2 (two-row steps).
+     */
+    fun fillRows(juice: Double, jmax: Int, digitH: Int): Int = when {
+        juice.isNaN() || juice <= 0 -> 0
+        juice >= jmax -> digitH
+        else -> (Math.floor(0.5 + juice * digitH / (jmax * 2)).toInt() * 2).coerceIn(0, digitH)
+    }
 
     /**
      * What draw_multiplier shows for global.multiplier_one: the game adds 10 outside dream stages and reads the sum in tenths ("x1.0" at 0), and adds 1 in a dream stage

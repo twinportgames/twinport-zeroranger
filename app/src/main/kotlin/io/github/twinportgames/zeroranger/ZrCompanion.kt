@@ -58,7 +58,7 @@ class ZrCompanion(context: Context, private val host: CompanionHost) {
         screen.fps = s.fps
         val v = ZrProbes.hud(s)
         screen.model = HudModel(
-            hudUp = v != null, lives = v?.lives, bombs = v?.bombs, multiplier = v?.multiplier, clock = v?.clock,
+            hudUp = v != null, lives = v?.lives, bombs = v?.bombs, multiplier = v?.multiplier, clock = v?.clock, gauge = v?.gauge,
             ship = ZrProbes.ship(s), weapons = ZrProbes.weapons(s), collectibles = ZrProbes.collectibles(s),
         )
         screen.invalidate()
