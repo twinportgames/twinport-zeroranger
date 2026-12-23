@@ -26,7 +26,33 @@ class Frame(val w: Int, val h: Int, val px: IntArray) {
     fun trimmedSideways(): Frame? = bounds()?.let { crop(it[0], 0, it[2], h) }
 
     fun bitmap(): Bitmap = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+
+    companion object {
+        /**
+         * The part of an animated sprite that never moves: each pixel's most common value over [frames]. Pixels with alpha 0 count as one
+         * value whatever their colour. Null for no frames or frames of different sizes.
+         */
+        fun steady(frames: List<Frame>): Frame? {
+            val first = frames.firstOrNull() ?: return null
+            if (frames.any { it.w != first.w || it.h != first.h }) return null
+            val counts = HashMap<Int, Int>()
+            return Frame(first.w, first.h, IntArray(first.w * first.h) { i ->
+                counts.clear()
+                for (f in frames) { val c = f.px[i]; counts.merge(if (c ushr 24 == 0) 0 else c, 1, Int::plus) }
+                counts.maxByOrNull { it.value }!!.key
+            })
+        }
+    }
 }
+
+/**
+ * The frames of the multiplier and the collectible row, chosen as the game draws them. Pure (no bitmaps), so the choice can be tested.
+ *  - [multX], [multDot]: `spr_multiplier_stuff` frames 0 and 2. draw_multiplier draws each in the main colour and frames 1 and 3, their
+ *    shadows, under them; frame 1 is the shadow of the x, not a dot.
+ *  - [bonus]: the taken collectible, see [ZrCollectibles.takenIcon]. [bonusFill] and [bonusOutline]: the slot's shape and its outline
+ *    (`spr_bonus_hide` frames 0 and 11), which controller_stageclear draws in black and in teal for a collectible not taken.
+ */
+class HudPieces(val digits: List<Frame>, val multX: Frame, val multDot: Frame, val bonus: Frame, val bonusFill: Frame, val bonusOutline: Frame)
 
 /** A bitmap font made of the game's own glyph frames. Advance is the glyph width plus one pixel; [space] stands in for a space or a missing glyph. */
 class SpriteFace(val glyphs: Map<Char, Bitmap>, val space: Int, val height: Int) {
@@ -45,22 +71,37 @@ class ZrArt(
     val cornersTeal: List<Bitmap>, val cornersOrange: List<Bitmap>,
     val hatchLeft: Bitmap, val hatchRight: Bitmap,
     val logoMenu: Bitmap, val logoSmall: Bitmap, val arrow: Bitmap,
-    /** The collectible as the game draws it once taken (`spr_bonus` frame 0) and while still to find (`spr_bonus_hide` frame 11), as controller_stageclear draws them. */
-    val bonus: Bitmap, val bonusHide: Bitmap,
+    /** The collectible row's pieces, see [HudPieces]: the taken icon, and the shape and outline of a slot still to find. */
+    val bonus: Bitmap, val bonusFill: Bitmap, val bonusOutline: Bitmap,
     /** The launcher toy's ships (Green Kite, White Vulture), each its banking frames from widest (index 0) to edge-on, as the game draws them while turning. Empty when this build's sprites don't match. */
     val toyShips: List<List<Bitmap>> = emptyList(),
 ) {
     companion object {
         const val WHITE_FONT = 1211; const val SCORE_FONT = 1217; const val MULT_DIGITS = 1129; const val MULT_STUFF = 1133
         const val LIVES = 1194; const val POWERUPS = 58; const val PLAYER_ICONS = 1204; const val TEXT_FRAME = 1206
-        const val KITE = 28; const val VULTURE = 35; const val BONUS = 212; const val BONUS_HIDE = 213; const val HATCH = 1046; const val LOGO = 1004; const val MENU_ARROW = 1208
+        const val KITE = 28; const val VULTURE = 35; const val HATCH = 1046; const val LOGO = 1004; const val MENU_ARROW = 1208
+        const val MULT_X_FRAME = 0; const val MULT_DOT_FRAME = 2
         const val WHITE_CHARS = 59
         const val SCORE_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+.:x,"
 
         /** Reads and checks one frame: the decoder's header must say the expected size. */
-        private fun frame(read: SpriteReader, sprite: Int, index: Int, w: Int, h: Int): Frame? {
-            val d = ZrWeapons.decode(read.frame(sprite, index) ?: return null) ?: return null
+        private fun frame(read: (Int, Int) -> ByteArray?, sprite: Int, index: Int, w: Int, h: Int): Frame? {
+            val d = ZrWeapons.decode(read(sprite, index) ?: return null) ?: return null
             return if (d.first == w && d.second == h) Frame(d.first, d.second, d.third) else null
+        }
+        private fun frame(read: SpriteReader, sprite: Int, index: Int, w: Int, h: Int): Frame? = frame(read::frame, sprite, index, w, h)
+
+        /** The multiplier's and the collectible row's frames from [read] (sprite number, frame number to the host query's bytes), or null when a frame is missing or has another size. */
+        fun hudPieces(read: (Int, Int) -> ByteArray?): HudPieces? {
+            fun trimmed(sprite: Int, index: Int, w: Int, h: Int) = frame(read, sprite, index, w, h)?.trimmed()
+            val digits = (0..9).map { trimmed(MULT_DIGITS, it, 20, 28) ?: return null }
+            val taken = (0 until ZrCollectibles.TAKEN_FRAMES).map { frame(read, ZrCollectibles.TAKEN_SPRITE, it, 23, 23) ?: return null }
+            return HudPieces(
+                digits, trimmed(MULT_STUFF, MULT_X_FRAME, 15, 14) ?: return null, trimmed(MULT_STUFF, MULT_DOT_FRAME, 15, 14) ?: return null,
+                ZrCollectibles.takenIcon(taken) ?: return null,
+                trimmed(ZrCollectibles.HIDE_SPRITE, ZrCollectibles.HIDE_FILL_FRAME, 15, 15) ?: return null,
+                trimmed(ZrCollectibles.HIDE_SPRITE, ZrCollectibles.HIDE_OUTLINE_FRAME, 15, 15) ?: return null,
+            )
         }
 
         /** Frames 10 down to 5 of a player ship sprite: upright to edge-on. Null unless every one decodes at the expected size. */
@@ -81,20 +122,19 @@ class ZrArt(
             val white = face(read, WHITE_FONT, 10, String(CharArray(WHITE_CHARS) { (32 + it).toChar() }), 5) ?: return null
             val score = face(read, SCORE_FONT, 14, SCORE_CHARS, 8) ?: return null
             fun trimmed(sprite: Int, index: Int, w: Int, h: Int) = frame(read, sprite, index, w, h)?.trimmed()?.bitmap()
-            val digits = (0..9).map { trimmed(MULT_DIGITS, it, 20, 28) ?: return null }
+            val hud = hudPieces(read::frame) ?: return null
             val corners = (0..7).map { trimmed(TEXT_FRAME, it, 14, 14) ?: return null }
             val hatchA = frame(read, HATCH, 0, 92, 176)?.bitmap() ?: return null
             val hatchB = frame(read, HATCH, 1, 92, 176)?.bitmap() ?: return null
             return ZrArt(
-                white, score, digits,
-                trimmed(MULT_STUFF, 0, 15, 14) ?: return null, trimmed(MULT_STUFF, 1, 15, 14) ?: return null,
+                white, score, hud.digits.map { it.bitmap() }, hud.multX.bitmap(), hud.multDot.bitmap(),
                 trimmed(LIVES, 0, 9, 13) ?: return null,
                 (0..5).map { frame(read, POWERUPS, it * 2, 16, 17)?.bitmap() },
                 (0..6).map { frame(read, PLAYER_ICONS, it, 15, 13)?.trimmed()?.bitmap() },
                 corners.subList(0, 4), corners.subList(4, 8), hatchA, hatchB,
                 frame(read, LOGO, 11, 146, 22)?.bitmap() ?: return null, frame(read, LOGO, 10, 146, 22)?.bitmap() ?: return null,
                 frame(read, MENU_ARROW, 1, 6, 11)?.bitmap() ?: return null,
-                trimmed(BONUS, 0, 23, 23) ?: return null, trimmed(BONUS_HIDE, 11, 15, 15) ?: return null,
+                hud.bonus.bitmap(), hud.bonusFill.bitmap(), hud.bonusOutline.bitmap(),
                 listOfNotNull(toyShip(read, KITE, 17, 21), toyShip(read, VULTURE, 23, 18)),
             )
         }

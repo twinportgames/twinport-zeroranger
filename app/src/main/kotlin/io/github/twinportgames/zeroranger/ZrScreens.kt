@@ -36,6 +36,38 @@ object ZrLayout {
 
     /** The multiplier string ("x1.0", "x12") as the tokens drawn: the digits and the dot, without the leading x. */
     fun multiplierTokens(s: String): List<Char> = s.removePrefix("x").filter { it.isDigit() || it == '.' }.toList()
+
+    /** One piece of the multiplier at its top-left corner: [token] is 'x', '.', or a digit. */
+    data class Piece(val token: Char, val x: Int, val y: Int)
+
+    /** How far above the digits' foot the dot starts: its 4x4 block ends on the foot and its tail hangs below, as the game's HUD shows it. */
+    const val DOT_ABOVE_FOOT = 4
+
+    /**
+     * Where the multiplier's pieces go, as one row centred on [cx] with the digits' top at [y]: the x (3 pixels before the digits, 4 above
+     * their foot), then the [tokens] one pixel apart. Sizes are the trimmed frames'. Empty without tokens.
+     */
+    fun multiplierPlan(tokens: List<Char>, cx: Int, y: Int, xW: Int, xH: Int, digitW: (Int) -> Int, digitH: Int, dotW: Int): List<Piece> {
+        if (tokens.isEmpty()) return emptyList()
+        val widths = tokens.map { if (it == '.') dotW else digitW(it - '0') }
+        var x = cx - (xW + 3 + widths.sum() + (tokens.size - 1)) / 2
+        val out = ArrayList<Piece>(tokens.size + 1)
+        out += Piece('x', x, y + digitH - xH - 4); x += xW + 3
+        for ((i, t) in tokens.withIndex()) { out += Piece(t, x, if (t == '.') y + digitH - DOT_ABOVE_FOOT else y); x += widths[i] + 1 }
+        return out
+    }
+
+    enum class SlotPiece { TAKEN, FILL, OUTLINE }
+
+    /** One layer of a collectible slot: the piece and the colour it is drawn in, null for its own colours. */
+    data class SlotLayer(val piece: SlotPiece, val tint: Int?)
+
+    /**
+     * What is drawn in a collectible's slot, bottom layer first, as controller_stageclear does: taken, the icon in its own colours (it brings
+     * its own black body, so nothing goes under it); not taken, the slot's shape in black and its outline in teal on top.
+     */
+    fun collectibleLayers(taken: Boolean): List<SlotLayer> =
+        if (taken) listOf(SlotLayer(SlotPiece.TAKEN, null)) else listOf(SlotLayer(SlotPiece.FILL, K), SlotLayer(SlotPiece.OUTLINE, TEAL))
 }
 
 /** Drawing of every ZeroRanger screen, from the mockups in work/nm1/mockups (zr_mock.py). Pure drawing: state comes in, pixels and touch targets go out. */
@@ -62,16 +94,11 @@ object ZrScreens {
     }
 
     private fun multiplier(p: Pen, a: ZrArt, cx: Int, y: Int, text: String) {
-        val tokens = ZrLayout.multiplierTokens(text)
-        if (tokens.isEmpty()) return
-        val digitH = a.digits[0].height
-        val parts = tokens.map { if (it == '.') a.multDot else a.digits[it - '0'] }
-        val w = a.multX.width + 3 + parts.sumOf { it.width } + (parts.size - 1)
-        var x = cx - w / 2
-        p.bitmap(a.multX, x, y + digitH - a.multX.height - 4, ORANGE); x += a.multX.width + 3
-        for ((i, b) in parts.withIndex()) {
-            if (tokens[i] == '.') p.bitmap(b, x, y + digitH - b.height, PEACH) else p.bitmap(b, x, y, PEACH)
-            x += b.width + 1
+        // the x and the dot in orange, the digits in peach, as the game's HUD colours them
+        for (piece in ZrLayout.multiplierPlan(ZrLayout.multiplierTokens(text), cx, y, a.multX.width, a.multX.height, { a.digits[it].width }, a.digits[0].height, a.multDot.width)) when (piece.token) {
+            'x' -> p.bitmap(a.multX, piece.x, piece.y, ORANGE)
+            '.' -> p.bitmap(a.multDot, piece.x, piece.y, ORANGE)
+            else -> p.bitmap(a.digits[piece.token - '0'], piece.x, piece.y, PEACH)
         }
     }
 
@@ -125,15 +152,15 @@ object ZrScreens {
             if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), ry + 2, ORANGE)
             val wy = if (shipIcon != null) ry + 22 else ry
             weaponRowXs(cx, weaponIcons.size).forEachIndexed { i, x -> p.bitmap(weaponIcons[i], x, wy) }
-            // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in teal while not
+            // the stage's collectibles, in the game's own icons and drawn as its stage-clear screen draws them
             m.collectibles?.let { c ->
                 val ty = wy + 28
                 c.forEachIndexed { i, taken ->
-                    val b = if (taken) art.bonus else art.bonusHide
                     val slot = collectibleSlot(cx, i, c.size, ty)
-                    // a black backing under a taken icon, so nothing of the emblem behind shows through its gaps
-                    if (taken) p.rect(slot[0], slot[1], slot[0] + SLOT - 1, slot[1] + SLOT - 1, K)
-                    p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, if (taken) null else TEAL)
+                    for (layer in ZrLayout.collectibleLayers(taken)) {
+                        val b = when (layer.piece) { ZrLayout.SlotPiece.TAKEN -> art.bonus; ZrLayout.SlotPiece.FILL -> art.bonusFill; ZrLayout.SlotPiece.OUTLINE -> art.bonusOutline }
+                        p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, layer.tint)
+                    }
                 }
             }
         } else {
