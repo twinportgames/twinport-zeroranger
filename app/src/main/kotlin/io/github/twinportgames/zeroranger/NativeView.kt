@@ -44,17 +44,17 @@ class Hit(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val id: Int) {
 }
 
 /** Draws into the native bitmap: flat rectangles, bitmaps (optionally in one colour), the game's sprite fonts and Twinport's own font. Edges are inclusive like the mockup tool. */
-class Pen(private val canvas: Canvas, private val hits: MutableList<Hit>) {
+open class Pen(private val canvas: Canvas, private val hits: MutableList<Hit>) {
     private val fill = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
     private val bmp = Paint().apply { isAntiAlias = false; isFilterBitmap = false }
     private val tints = HashMap<Int, PorterDuffColorFilter>()
 
-    fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) { fill.color = color; canvas.drawRect(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat(), fill) }
+    open fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) { fill.color = color; canvas.drawRect(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat(), fill) }
     fun hline(x0: Int, x1: Int, y: Int, color: Int) = rect(x0, y, x1, y, color)
     fun dot(x: Int, y: Int, color: Int) = rect(x, y, x, y, color)
     fun clear() = canvas.drawColor(ZrColors.K)
 
-    fun bitmap(b: Bitmap, x: Int, y: Int, tint: Int? = null) {
+    open fun bitmap(b: Bitmap, x: Int, y: Int, tint: Int? = null) {
         bmp.colorFilter = tint?.let { t -> tints.getOrPut(t) { PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) } }
         canvas.drawBitmap(b, x.toFloat(), y.toFloat(), bmp)
     }

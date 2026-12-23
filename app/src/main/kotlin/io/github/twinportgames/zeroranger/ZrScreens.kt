@@ -1,5 +1,6 @@
 package io.github.twinportgames.zeroranger
 
+import android.graphics.Bitmap
 import io.github.twinportgames.zeroranger.ZrColors.DTEAL
 import io.github.twinportgames.zeroranger.ZrColors.EMBLEM
 import io.github.twinportgames.zeroranger.ZrColors.K
@@ -161,16 +162,28 @@ object ZrScreens {
         return top to if (hasLine) top + logoH + LINE_GAP else null
     }
 
+    private val EDGE_OFFSETS = listOf(-1 to -1, 0 to -1, 1 to -1, -1 to 0, 1 to 0, -1 to 1, 0 to 1, 1 to 1)
+
+    /** The logo straight on the emblem, as the game's title draws it: a 1 px black edge round its opaque pixels (it drawn in black at the 8 neighbour offsets), then the logo itself. */
+    private fun edgedLogo(p: Pen, b: Bitmap, x: Int, y: Int) {
+        for ((dx, dy) in EDGE_OFFSETS) p.bitmap(b, x + dx, y + dy, K)
+        p.bitmap(b, x, y)
+    }
+
+    /** [s] centred with the same 1 px black edge. */
+    private fun edgedCenter(p: Pen, f: SpriteFace, cx: Int, y: Int, s: String, color: Int) {
+        for ((dx, dy) in EDGE_OFFSETS) p.center(f, cx + dx, y + dy, s, K)
+        p.center(f, cx, y, s, color)
+    }
+
+    /** No box and no corner pieces: the logo (and the file line under it) sit straight on the emblem with a 1 px black edge. */
     fun idleCard(p: Pen, a: ZrArt, w: Int, h: Int, line: String?, footer: String?) {
         val cx = w / 2; val cy = h / 2
         emblem(p, a, cx, cy)
-        val half = maxOf(94, (line?.let { a.white.width(it) } ?: 0) / 2 + 10)
-        val y0 = cy - 32; val y1 = cy + 31
-        p.rect(cx - half + 4, y0 + 4, cx + half - 5, y1 - 4, K)
-        corners(p, a, cx - half, y0, cx + half - 1, y1, false)
+        val y0 = cy - IDLE_BOX_H / 2
         val (logoDy, lineDy) = idleLayout(a.logoSmall.height, line != null)
-        p.bitmap(a.logoSmall, cx - a.logoSmall.width / 2, y0 + logoDy)
-        line?.let { p.center(a.white, cx, y0 + lineDy!!, it, PEACH) }
+        edgedLogo(p, a.logoSmall, cx - a.logoSmall.width / 2, y0 + logoDy)
+        line?.let { edgedCenter(p, a.white, cx, y0 + lineDy!!, it, PEACH) }
         footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
     }
 
