@@ -2,7 +2,6 @@ package io.github.twinportgames.zeroranger
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -44,14 +43,19 @@ class ShipToy(val shipCount: Int) {
 
     private fun settleTarget(): Float = (spin / TURN).roundToInt() * TURN
 
-    /** 0 (upright, widest) to 1 (edge on): how far the sprite narrows from the spin. The bank shows as [tilt], not as narrowing, so left and right differ. */
-    val lean get() = (1f - abs(cos(spin.toDouble()).toFloat())).coerceIn(0f, 1f)
+    /** The ship's roll about its own vertical axis in radians, positive to the right: the free spin plus the bank toward the direction of travel. */
+    val roll get() = spin + bank * BANK_ROLL
 
     /** The sprite's roll in radians, clockwise positive: toward the direction of sideways travel (right leans right, left leans left), level at rest. */
     val tilt get() = bank * MAX_TILT
 
-    /** Index into the ship's banking frames: 0 is the widest frame, [LEAN_STEPS] the narrowest. */
-    val frame get() = (lean * LEAN_STEPS).roundToInt().coerceIn(0, LEAN_STEPS)
+    private val rolled get() = rollFor(roll)
+
+    /** Index into the ship's roll frames: 0 is upright (the game's frame 10), [LEAN_STEPS] the back (the game's frame 0). */
+    val frame get() = rolled.frame
+
+    /** True when the frame is drawn flipped left to right: the ship rolled to its right. The game draws that half of its turn as the mirror of the left half. */
+    val mirror get() = rolled.mirror
 
     fun hit(px: Int, py: Int) = hypot(px - x, py - y) <= GRAB_R
 
@@ -124,9 +128,19 @@ class ShipToy(val shipCount: Int) {
     /** Selects a ship (clamped), for the view restoring the last choice. */
     fun select(i: Int) { ship = i.coerceIn(0, maxOf(0, shipCount - 1)) }
 
+    /** One roll frame: [frame] steps from upright (0 to [LEAN_STEPS]) and whether to draw it [mirror]ed. */
+    data class Roll(val frame: Int, val mirror: Boolean)
+
     companion object {
+        /** Maps a roll angle (radians, positive to the right, a full turn is [TURN]) onto the game's 20-frame turn cycle, which runs upright, edge-on, back, edge-on, upright; its second half is the mirror of its first. */
+        fun rollFor(angle: Float): Roll {
+            val k = Math.floorMod((angle / TURN * ROLL_CYCLE).roundToInt(), ROLL_CYCLE)
+            return Roll(minOf(k, ROLL_CYCLE - k), k in 1 until ROLL_CYCLE / 2)
+        }
+
+        const val ROLL_CYCLE = 20
         const val TURN = (2 * PI).toFloat()
-        const val LEAN_STEPS = 5
+        const val LEAN_STEPS = 10
         const val GRAB_R = 22f
         const val TAP_SLOP = 5f
         const val TAP_MS = 350L
@@ -139,6 +153,7 @@ class ShipToy(val shipCount: Int) {
         const val BANK_V = 260f
         const val BANK_RATE = 9f
         const val MAX_TILT = 0.5f
+        const val BANK_ROLL = 0.9f
         const val DRAG = 1.1f
         const val SPIN_DRAG = 1.6f
         const val BOUNCE = 0.72f

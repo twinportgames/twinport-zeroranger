@@ -72,6 +72,59 @@ class ShipToyTest {
         assertTrue(r.bank < -0.2f)
     }
 
+    // ---- roll frames: the game's 20-frame turn cycle, frame 10 upright, 5 edge-on, 0 back; frame 20-n is the mirror of n ----
+
+    @Test fun rollIsUprightAtRestAndCentred() {
+        assertEquals(ShipToy.Roll(0, false), ShipToy.rollFor(0f))
+        assertEquals(ShipToy.Roll(0, false), ShipToy.rollFor(0.04f)); assertEquals(ShipToy.Roll(0, false), ShipToy.rollFor(-0.04f))
+    }
+
+    @Test fun rollRightAndLeftAreMirrorImages() {
+        for (a in listOf(0.3f, 0.6f, 1.0f, 1.4f)) {
+            val r = ShipToy.rollFor(a); val l = ShipToy.rollFor(-a)
+            assertEquals("same depth at $a", r.frame, l.frame)
+            assertTrue("right shows the mirrored art at $a", r.mirror); assertFalse("left shows the unmirrored art at $a", l.mirror)
+        }
+    }
+
+    @Test fun rollGoesAllTheWayRoundBothWays() {
+        val half = ShipToy.TURN / 2
+        assertEquals(ShipToy.Roll(ShipToy.LEAN_STEPS, false), ShipToy.rollFor(half)); assertEquals(ShipToy.Roll(ShipToy.LEAN_STEPS, false), ShipToy.rollFor(-half))
+        assertEquals(ShipToy.Roll(0, false), ShipToy.rollFor(ShipToy.TURN)); assertEquals(ShipToy.Roll(0, false), ShipToy.rollFor(-ShipToy.TURN))
+        val up = (1..19).map { ShipToy.rollFor(it * ShipToy.TURN / 20) }; val down = (1..19).map { ShipToy.rollFor(-it * ShipToy.TURN / 20) }
+        assertEquals(up.map { it.frame }, down.map { it.frame })
+        up.zip(down).forEach { (u, d) -> if (u.frame != ShipToy.LEAN_STEPS) assertTrue(u.mirror != d.mirror) }
+        assertTrue("turning right passes edge-on then comes out unmirrored", up.last().frame == 1 && !up.last().mirror)
+    }
+
+    @Test fun movingLeftAndRightGiveOppositeRollFrames() {
+        fun settled(dir: Int): ShipToy {
+            val t = toy(right = 2000); val c = t.x.toInt()
+            t.down(c, 160, 0); for (i in 1..4) t.move(c + dir * i * 20, 160, i * 20L)
+            repeat(30) { t.update(16) }
+            return t
+        }
+        val r = settled(1); val l = settled(-1)
+        assertTrue("right drag mirrors", r.mirror); assertFalse("left drag does not", l.mirror)
+        assertTrue(r.frame > 0); assertEquals(r.frame, l.frame)
+    }
+
+    @Test fun rollIsCentredAgainOnceStill() {
+        val t = toy(right = 2000); flickRight(t); run(t, 12000)
+        assertEquals(0, t.frame); assertFalse(t.mirror)
+    }
+
+    @Test fun flickSpinDirectionFollowsTheFlick() {
+        fun firstFrames(dir: Int): List<ShipToy.Roll> {
+            val t = toy(right = 4000); val c = t.x.toInt()
+            t.down(c, 160, 0); for (i in 1..3) t.move(c + dir * i * 30, 160, i * 20L); t.up(65)
+            return (0 until 12).map { t.update(16); ShipToy.Roll(t.frame, t.mirror) }
+        }
+        val r = firstFrames(1); val l = firstFrames(-1)
+        assertTrue(r.first { it.frame > 0 }.mirror); assertFalse(l.first { it.frame > 0 }.mirror)
+        assertEquals(r.map { it.frame }, l.map { it.frame })
+    }
+
     @Test fun tapSwapsTheShip() {
         val t = toy()
         t.down(120, 160, 0); assertTrue(t.up(120))

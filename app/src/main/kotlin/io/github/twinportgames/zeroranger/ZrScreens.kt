@@ -189,7 +189,7 @@ object ZrScreens {
         corners(p, a, x0, y0, x1, y1, false)
         val frames = a.toyShips.getOrNull(toy.ship) ?: a.toyShips[0]
         val b = frames[toy.frame.coerceIn(0, frames.size - 1)]
-        p.bitmapRolled(b, Math.round(toy.x) - b.width / 2, Math.round(toy.y) - b.height / 2, toy.tilt)
+        p.bitmapRolled(b, Math.round(toy.x) - b.width / 2, Math.round(toy.y) - b.height / 2, toy.tilt, toy.mirror)
         footer?.let { p.center(a.white, cx, h - 18, it, TEAL) }
     }
 

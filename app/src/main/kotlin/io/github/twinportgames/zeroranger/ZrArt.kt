@@ -47,7 +47,7 @@ class ZrArt(
     val logoMenu: Bitmap, val logoSmall: Bitmap, val arrow: Bitmap,
     /** The collectible as the game draws it once taken (`spr_bonus` frame 0) and while still to find (`spr_bonus_hide` frame 11), as controller_stageclear draws them. */
     val bonus: Bitmap, val bonusHide: Bitmap,
-    /** The launcher toy's ships (Green Kite, White Vulture), each its banking frames from widest (index 0) to edge-on, as the game draws them while turning. Empty when this build's sprites don't match. */
+    /** The launcher toy's ships (Green Kite, White Vulture), each its roll frames from upright (index 0) to the back (index 10), as the game draws them while turning (the other half of the turn is these mirrored). Empty when this build's sprites don't match. */
     val toyShips: List<List<Bitmap>> = emptyList(),
 ) {
     companion object {
@@ -63,9 +63,9 @@ class ZrArt(
             return if (d.first == w && d.second == h) Frame(d.first, d.second, d.third) else null
         }
 
-        /** Frames 10 down to 5 of a player ship sprite: upright to edge-on. Null unless every one decodes at the expected size. */
+        /** Frames 10 down to 0 of a player ship sprite: upright, edge-on (5), back (0); the game's frames 11 to 19 are their mirror images, so ShipToy mirrors these. Null unless every one decodes at the expected size. */
         private fun toyShip(read: SpriteReader, sprite: Int, w: Int, h: Int): List<Bitmap>? =
-            (10 downTo 5).map { frame(read, sprite, it, w, h)?.bitmap() ?: return null }
+            (10 downTo 0).map { frame(read, sprite, it, w, h)?.bitmap() ?: return null }
 
         private fun face(read: SpriteReader, sprite: Int, cell: Int, chars: String, space: Int): SpriteFace? {
             val out = HashMap<Char, Bitmap>()
