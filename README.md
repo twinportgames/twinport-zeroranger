@@ -39,7 +39,7 @@ About 140 MB of free space is needed for the game data (it goes to the SD card w
 
 On a dual-screen handheld the second display shows a touch-only companion in the game's native style, drawn from the game's own sprites read from your `data.win` at run time (nothing is stored). It shows nothing the game itself would not show, with one recorded exception: ZeroRanger's HUD values are duplicated here, the game's own HUD stays untouched (ADR 0012, ZeroRanger only).
 
-- **HUD copy:** `LIVES`, `BOMBS` (dream stages), `MULTIPLIER` and `TIME` (the wave clock of White Vanilla, as the top screen shows it), the owned weapons' icons, the stage's collectible slots and your chosen ship. It is blank at the title, in menus and in cutscenes.
+- **HUD copy:** `LIVES`, `BOMBS` (dream stages), `MULTIPLIER` (only while the game's own HUD shows it; it leaves for bosses) and `TIME` (the boss time, or the wave clock of White Vanilla, whenever the top screen shows one), the owned weapons' icons, the stage's collectible slots and your chosen ship. It is blank at the title, in menus and in cutscenes.
 - **It turns with the game.** The companion follows the game's own screen rotation (`global.tate_angle`: 0, 90, 180 or 270), read live, with no setting.
 - **Launcher:** the second display shows the logo, the file status and a toy ship you can flick.
 
