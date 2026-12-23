@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Display
 import android.view.KeyEvent
@@ -28,7 +29,7 @@ import kotlin.concurrent.thread
  * 240x320 picture at a whole-number scale (ADR 0012). First run asks for the user's own ZeroRanger install and copies it, verified by size and MD5;
  * that screen uses only Twinport's own pixels and font. After that: Play, import again, verify, save export/import, settings, licences, with the
  * game's art read at run time from the imported data.win. The second display, when there is one, shows the logo and the file status.
- * Controller: D-pad up/down moves, A or Enter chooses, B or Back goes up a page; touch taps the items.
+ * Controller: D-pad, hat and left stick up/down move, A or Enter chooses, B or Back goes up a page; touch taps the items.
  */
 class LauncherActivity : Activity() {
     private lateinit var paths: AppPaths
@@ -92,7 +93,15 @@ class LauncherActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); cover.onWindowFocusChanged(hasFocus) }
     override fun onTopResumedActivityChanged(isTop: Boolean) { super.onTopResumedActivityChanged(isTop); cover.onTopResumedActivityChanged(isTop) }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean { cover.trackKey(e); return super.dispatchKeyEvent(e) }
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { cover.trackMotion(ev); return super.dispatchGenericMotionEvent(ev) }
+    /** The hat and the left stick step through the lists (or scroll the licences) like the D-pad keys; the companion cover still sees every event. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        cover.trackMotion(ev)
+        if (ev.source and InputDevice.SOURCE_JOYSTICK != 0 && ev.actionMasked == MotionEvent.ACTION_MOVE) {
+            stick.feed(ev.getAxisValue(MotionEvent.AXIS_HAT_Y), ev.getAxisValue(MotionEvent.AXIS_Y))?.let(::step)
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
 
     // ---- state ----
 
@@ -172,11 +181,20 @@ class LauncherActivity : Activity() {
     private fun showMessage(text: List<String>, ok: Boolean) { message = text; messageOk = ok; redraw() }
     private fun setStatus(text: String, ok: Boolean = !busy) = showMessage(text.split('\n'), ok)
 
+    /** One step up or down (D-pad, hat and left stick all come here): scrolls the licences when open, else moves the focus; the list wraps. */
+    private fun step(dir: Nav) {
+        if (licenseLines != null) { scrollLicenses(if (dir == Nav.DOWN) LicenseText.STEP else -LicenseText.STEP); return }
+        if (message != null) return
+        val next = LauncherNav.neighbour(items().size, selected, dir)
+        if (next != selected) { selected = next; redraw() }
+    }
+
+    private val stick = LauncherNav.Stepper()
+
     override fun onKeyDown(keyCode: Int, e: KeyEvent): Boolean {
-        val n = items().size
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (licenseLines != null) scrollLicenses(-LicenseText.STEP) else if (message == null && n > 0) { selected = (selected + n - 1) % n; redraw() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (licenseLines != null) scrollLicenses(LicenseText.STEP) else if (message == null && n > 0) { selected = (selected + 1) % n; redraw() }
+            KeyEvent.KEYCODE_DPAD_UP -> step(Nav.UP)
+            KeyEvent.KEYCODE_DPAD_DOWN -> step(Nav.DOWN)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (e.repeatCount == 0) { if (licenseLines != null) back() else choose(selected) }
             KeyEvent.KEYCODE_BUTTON_B -> if (e.repeatCount == 0) back()
             KeyEvent.KEYCODE_BACK -> { if (licenseLines != null || message != null || (mode == Mode.READY && page != Page.MAIN)) { back(); return true } }
