@@ -25,7 +25,7 @@ class IdleCardTest {
     private fun art(): ZrArt {
         val face = SpriteFace(mapOf('A' to bmp(), 'B' to bmp()), 4, 8)
         val list = List(4) { bmp() }
-        return ZrArt(face, face, emptyList(), bmp(), bmp(), bmp(), emptyList(), emptyList(), list, list, bmp(), bmp(), bmp(), bmp(), bmp(), bmp(), bmp())
+        return ZrArt(face, face, emptyList(), bmp(), bmp(), bmp(), emptyList(), emptyList(), list, list, bmp(), bmp(), bmp(), bmp(), bmp(), bmp(), bmp(), bmp())
     }
 
     private fun run(line: String?): Pair<Rec, ZrArt> { val a = art(); val r = Rec(); ZrScreens.idleCard(r, a, 320, 240, line, null); return r to a }

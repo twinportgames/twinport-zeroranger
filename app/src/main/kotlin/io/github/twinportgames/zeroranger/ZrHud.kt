@@ -6,18 +6,23 @@ package io.github.twinportgames.zeroranger
  *  - lives: global.player_lives[0], drawn as ship icons while global.entry_one is 1; a dream stage (global.dreaming above 0)
  *    always draws 2; nothing is drawn for a negative count unless global.determination is 1;
  *  - multiplier: global.multiplier_one plus 10 in tenths (plus 1 in a dream stage), as draw_multiplier builds it;
- *  - wave clock: global.timer_wave seconds and timer_wave_frames, drawn only while global.timer_wave_goal is above 0.
+ *  - wave clock (White Vanilla only): drawn while global.difficulty is below 0 and global.timer_wave_goal is above 0; global.timer_wave seconds
+ *    and timer_wave_frames counting up, or the time left to the goal while controller_hud.multiplier_mode is 2 or -2 (mini-bosses).
  * Score is not part of this HUD and is not read. Everything is hidden when the HUD object does not exist (title, menus, cutscenes).
  */
 object ZrHud {
-    data class Values(val lives: Int?, val bombs: Int?, val multiplier: String?, val clock: String?) {
+    /** The multiplier's fill, as draw_multiplier reads it: [juice] out of [jmax]. */
+    data class Gauge(val juice: Double, val jmax: Int)
+
+    data class Values(val lives: Int?, val bombs: Int?, val multiplier: String?, val clock: String?, val gauge: Gauge? = null) {
         val isEmpty: Boolean get() = lives == null && bombs == null && multiplier == null && clock == null
     }
 
     fun read(
         hudPresent: Boolean, entryOne: Double, dreaming: Double, determination: Double, lives: Double, bombs: Double,
         multiplier: Double, timerGoal: Double, timerSeconds: Double, timerFrames: Double,
-        timerActive: Double = 1.0, multiplierMode: Double = Double.NaN,
+        multiplierMode: Double = Double.NaN, difficulty: Double = Double.NaN,
+        juiceOne: Double = Double.NaN, juiceShow: Double = Double.NaN,
     ): Values? {
         if (!hudPresent) return null
         val playerOne = entryOne == 1.0
@@ -29,17 +34,42 @@ object ZrHud {
             else -> null
         }
         val shownBombs = if (playerOne && dreaming > 0 && !bombs.isNaN() && bombs >= 0) bombs.toInt() else null
-        val shownClock = if (clockShown(timerGoal, timerActive, multiplierMode) && !timerSeconds.isNaN()) clock(timerSeconds, if (timerFrames.isNaN()) 0.0 else timerFrames) else null
-        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock)
+        val frames = if (timerFrames.isNaN()) 0.0 else timerFrames
+        val shownClock = when {
+            !clockShown(timerGoal, difficulty) || timerSeconds.isNaN() -> null
+            multiplierMode == 2.0 || multiplierMode == -2.0 -> countdown(timerGoal, timerSeconds, frames)
+            else -> clock(timerSeconds, frames)
+        }
+        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock, gauge(difficulty, juiceOne, juiceShow))
     }
 
     /**
-     * Whether controller_hud_Draw_0 draws the clock: global.timer_wave_goal above 0, controller_hud.multiplier_mode not 2 or -2, and the
-     * clock text itself only while global.timer_wave_active is 1 (the bosses set it to 0). It also tests global.difficulty (the disassembly
-     * reads `difficulty < 0`); that is not mirrored here, see the notes in README.
+     * Whether controller_hud_Draw_0 draws the clock: global.difficulty below 0 (White Vanilla; vanilla_wave_start, which sets the goals, leaves at once
+     * otherwise) and global.timer_wave_goal above 0. Nothing else hides it: global.timer_wave_active only stops the count (wave cleared, bosses) and the
+     * stopped time stays on the HUD, and multiplier_mode 2 or -2 switches it to the time left ([countdown]). An unreadable difficulty does not hide it.
      */
-    fun clockShown(goal: Double, active: Double, multiplierMode: Double): Boolean =
-        goal > 0 && active == 1.0 && multiplierMode != 2.0 && multiplierMode != -2.0
+    fun clockShown(goal: Double, difficulty: Double): Boolean = goal > 0 && !(difficulty >= 0)
+
+    /**
+     * The multiplier's gauge as draw_multiplier picks it: global.juice_one out of 500, or while global.difficulty is above 0 the eased controller_hud.juice_show
+     * (out of 512 when global.difficulty is 1, the game's own switch). Null while the value is unreadable.
+     */
+    fun gauge(difficulty: Double, juiceOne: Double, juiceShow: Double): Gauge? {
+        val harder = difficulty > 0
+        val juice = if (harder) juiceShow else juiceOne
+        if (juice.isNaN()) return null
+        return Gauge(juice, if (difficulty == 1.0) 512 else 500)
+    }
+
+    /**
+     * How many rows, counted from the foot of a digit [digitH] tall, draw_multiplier redraws in the fill colour: none at or below 0, the whole digit at or
+     * above [jmax], otherwise floor(0.5 + juice * digitH / (jmax * 2)) * 2 (two-row steps).
+     */
+    fun fillRows(juice: Double, jmax: Int, digitH: Int): Int = when {
+        juice.isNaN() || juice <= 0 -> 0
+        juice >= jmax -> digitH
+        else -> (Math.floor(0.5 + juice * digitH / (jmax * 2)).toInt() * 2).coerceIn(0, digitH)
+    }
 
     /**
      * What draw_multiplier shows for global.multiplier_one: the game adds 10 outside dream stages and reads the sum in tenths ("x1.0" at 0), and adds 1 in a dream stage
@@ -58,6 +88,20 @@ object ZrHud {
         var secs = seconds.toInt().coerceAtLeast(0)
         while (secs >= 60 && mins < 9) { mins++; secs -= 60 }
         val cs = Math.floor(0.5 + frames * 1.66667).toInt().coerceIn(0, 99)
+        return "%d:%02d.%02d".format(mins, secs.coerceIn(0, 59), cs)
+    }
+
+    /**
+     * The time left as the HUD builds it while multiplier_mode is 2 or -2: whole seconds to the goal (in frames, 60 a second) less one, the frame
+     * count borrowed from or carried to the seconds, hundredths from the frames left in the second; 0:00.00 once the goal has passed.
+     */
+    fun countdown(goal: Double, seconds: Double, frames: Double): String {
+        var secs = Math.floor(goal / 60).toInt() - 1 - seconds.toInt()
+        var frams = frames.toInt() - goal.toInt() % 60
+        if (frams < 0) { secs++; frams += 60 } else if (frams >= 60) { secs--; frams -= 60 }
+        var mins = 0
+        while (secs >= 60 && mins < 9) { mins++; secs -= 60 }
+        val cs = Math.floor(0.5 + (59 - frams) * 1.66667).toInt().coerceIn(0, 99)
         return "%d:%02d.%02d".format(mins, secs.coerceIn(0, 59), cs)
     }
 }

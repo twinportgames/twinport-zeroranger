@@ -12,6 +12,8 @@ import io.github.twinportgames.zeroranger.ZrColors.WHITE
 /** What the in-game companion shows, copied from the game's own HUD and weapon state (see ZrHud, ZrWeapons). Null or empty means the game shows nothing there. */
 class HudModel(
     val hudUp: Boolean = false, val lives: Int? = null, val bombs: Int? = null, val multiplier: String? = null, val clock: String? = null,
+    /** The multiplier's fill (see [ZrHud.gauge]); null draws the digits unfilled. */
+    val gauge: ZrHud.Gauge? = null,
     /** Frame of `spr_player_icons` for the chosen ship (global.player_ship[0] - 1), once the game has shown it. */
     val ship: Int? = null, val weapons: List<Int> = emptyList(),
     /** One entry per collectible slot of the stage, true when taken; null when the game has none. */
@@ -37,6 +39,62 @@ object ZrLayout {
 
     /** The multiplier string ("x1.0", "x12") as the tokens drawn: the digits and the dot, without the leading x. */
     fun multiplierTokens(s: String): List<Char> = s.removePrefix("x").filter { it.isDigit() || it == '.' }.toList()
+
+    /** One piece of the multiplier at its top-left corner: [token] is 'x', '.', or a digit. */
+    data class Piece(val token: Char, val x: Int, val y: Int)
+
+    /** How far above the digits' foot the dot starts: its 4x4 block ends on the foot and its tail hangs below, as the game's HUD shows it. */
+    const val DOT_ABOVE_FOOT = 4
+
+    /**
+     * Where the multiplier's pieces go, as one row centred on [cx] with the digits' top at [y]: the x (3 pixels before the digits, 4 above
+     * their foot), then the [tokens] one pixel apart. Sizes are the trimmed frames'. Empty without tokens.
+     */
+    fun multiplierPlan(tokens: List<Char>, cx: Int, y: Int, xW: Int, xH: Int, digitW: (Int) -> Int, digitH: Int, dotW: Int): List<Piece> {
+        if (tokens.isEmpty()) return emptyList()
+        val widths = tokens.map { if (it == '.') dotW else digitW(it - '0') }
+        var x = cx - (xW + 3 + widths.sum() + (tokens.size - 1)) / 2
+        val out = ArrayList<Piece>(tokens.size + 1)
+        out += Piece('x', x, y + digitH - xH - 4); x += xW + 3
+        for ((i, t) in tokens.withIndex()) { out += Piece(t, x, if (t == '.') y + digitH - DOT_ABOVE_FOOT else y); x += widths[i] + 1 }
+        return out
+    }
+
+    /** Only the digits take the chain gauge's fill; draw_multiplier never fills the x or the dot. */
+    fun fillable(token: Char): Boolean = token in '0'..'9'
+
+    /** Gap between life icons, and between the last icon and the count that replaces a row too long to fit. */
+    const val LIFE_GAP = 3
+
+    /** What the LIVES row draws: [icons] ship icons, then [count] ("x9") in the score font when the row would run into the TIME label. */
+    data class LivesPlan(val icons: Int, val count: String?)
+
+    /**
+     * The LIVES row from [left], one icon [iconW] wide and [LIFE_GAP] apart, must end by [limit] (the TIME label's left edge less a margin, or the screen's
+     * right margin). All [n] icons when they fit; otherwise a single icon followed by "x[n]" in the score font, which is far shorter than the row it replaces.
+     */
+    fun livesPlan(n: Int, left: Int, iconW: Int, limit: Int): LivesPlan {
+        if (n <= 0) return LivesPlan(0, null)
+        if (left + n * (iconW + LIFE_GAP) - LIFE_GAP <= limit) return LivesPlan(n, null)
+        return LivesPlan(1, "x$n")
+    }
+
+    /** Where the TIME label starts: [CLOCK_LABEL_W] left of the clock, which ends at the screen's right margin. */
+    const val CLOCK_LABEL_W = 34
+    /** Clear space kept between the LIVES row and the TIME label. */
+    const val LIVES_MARGIN = 6
+
+    enum class SlotPiece { TAKEN, FILL, OUTLINE }
+
+    /** One layer of a collectible slot: the piece and the colour it is drawn in, null for its own colours. */
+    data class SlotLayer(val piece: SlotPiece, val tint: Int?)
+
+    /**
+     * What is drawn in a collectible's slot, bottom layer first, as controller_stageclear does: taken, the icon in its own colours (it brings
+     * its own black body, so nothing goes under it); not taken, the slot's shape in black and its outline in teal on top.
+     */
+    fun collectibleLayers(taken: Boolean): List<SlotLayer> =
+        if (taken) listOf(SlotLayer(SlotPiece.TAKEN, null)) else listOf(SlotLayer(SlotPiece.FILL, K), SlotLayer(SlotPiece.OUTLINE, TEAL))
 }
 
 /** Drawing of every ZeroRanger screen, from the mockups in work/nm1/mockups (zr_mock.py). Pure drawing: state comes in, pixels and touch targets go out. */
@@ -62,17 +120,18 @@ object ZrScreens {
         p.hit(b[0], b[1], b[2], b[3], id)
     }
 
-    private fun multiplier(p: Pen, a: ZrArt, cx: Int, y: Int, text: String) {
-        val tokens = ZrLayout.multiplierTokens(text)
-        if (tokens.isEmpty()) return
-        val digitH = a.digits[0].height
-        val parts = tokens.map { if (it == '.') a.multDot else a.digits[it - '0'] }
-        val w = a.multX.width + 3 + parts.sumOf { it.width } + (parts.size - 1)
-        var x = cx - w / 2
-        p.bitmap(a.multX, x, y + digitH - a.multX.height - 4, ORANGE); x += a.multX.width + 3
-        for ((i, b) in parts.withIndex()) {
-            if (tokens[i] == '.') p.bitmap(b, x, y + digitH - b.height, PEACH) else p.bitmap(b, x, y, PEACH)
-            x += b.width + 1
+    private fun multiplier(p: Pen, a: ZrArt, cx: Int, y: Int, text: String, gauge: ZrHud.Gauge?) {
+        // the x and the dot in orange, the digits in peach, as the game's HUD colours them
+        for (piece in ZrLayout.multiplierPlan(ZrLayout.multiplierTokens(text), cx, y, a.multX.width, a.multX.height, { a.digits[it].width }, a.digits[0].height, a.multDot.width)) when (piece.token) {
+            'x' -> p.bitmap(a.multX, piece.x, piece.y, ORANGE)
+            '.' -> p.bitmap(a.multDot, piece.x, piece.y, ORANGE)
+            else -> if (ZrLayout.fillable(piece.token)) {
+                // the digit in peach, its bottom rows again in orange as far as the chain gauge reaches (draw_multiplier's draw_sprite_part_ext)
+                val d = a.digits[piece.token - '0']
+                p.bitmap(d, piece.x, piece.y, PEACH)
+                val rows = if (gauge == null) 0 else ZrHud.fillRows(gauge.juice, gauge.jmax, d.height)
+                if (rows > 0) p.bitmapRows(d, piece.x, piece.y, rows, ORANGE)
+            }
         }
     }
 
@@ -108,17 +167,21 @@ object ZrScreens {
         if (m.hudUp) {
             emblem(p, art, cx, h / 2 + 2)
             p.hline(8, w - 9, 24, DTEAL)
+            // the TIME label's left edge bounds the LIVES row: the row shrinks to one icon and a count rather than run into it
+            val clockX = m.clock?.let { w - 8 - art.score.width(it) }
+            val livesLimit = if (clockX != null) clockX - ZrLayout.CLOCK_LABEL_W - ZrLayout.LIVES_MARGIN else w - 9
             m.lives?.let { n ->
                 p.text(art.white, 8, 8, "LIVES", TEAL)
-                for (i in 0 until n.coerceAtMost(8)) p.bitmap(art.lives, 50 + i * (art.lives.width + 3), 5, ORANGE)
+                val plan = ZrLayout.livesPlan(n, 50, art.lives.width, livesLimit)
+                for (i in 0 until plan.icons) p.bitmap(art.lives, 50 + i * (art.lives.width + ZrLayout.LIFE_GAP), 5, ORANGE)
+                plan.count?.let { p.text(art.score, 50 + art.lives.width + 4, 6, it, ORANGE) }
             }
             m.clock?.let { t ->
-                val x = w - 8 - art.score.width(t)
-                p.text(art.score, x, 6, t, PEACH); p.text(art.white, x - 34, 8, "TIME", TEAL)
+                p.text(art.score, clockX!!, 6, t, PEACH); p.text(art.white, clockX - ZrLayout.CLOCK_LABEL_W, 8, "TIME", TEAL)
             }
             m.bombs?.let { n -> p.text(art.white, 8, 30, "BOMBS", TEAL); p.text(art.score, 50, 28, n.toString(), PEACH) }
             val my = if (portrait) 88 else 64
-            m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s) }
+            m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s, m.gauge) }
             // the chosen ship centred on its own row, the owned weapons centred on the row below, then the stage's collectibles
             val shipIcon = m.ship?.let { art.ships.getOrNull(it) }
             val weaponIcons = m.weapons.mapNotNull { art.powerups.getOrNull(it) }
@@ -126,15 +189,15 @@ object ZrScreens {
             if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), ry + 2, ORANGE)
             val wy = if (shipIcon != null) ry + 22 else ry
             weaponRowXs(cx, weaponIcons.size).forEachIndexed { i, x -> p.bitmap(weaponIcons[i], x, wy) }
-            // the stage's collectibles, in the game's own icons: lit when taken, the hidden-slot icon in teal while not
+            // the stage's collectibles, in the game's own icons and drawn as its stage-clear screen draws them
             m.collectibles?.let { c ->
                 val ty = wy + 28
                 c.forEachIndexed { i, taken ->
-                    val b = if (taken) art.bonus else art.bonusHide
                     val slot = collectibleSlot(cx, i, c.size, ty)
-                    // a black backing under a taken icon, so nothing of the emblem behind shows through its gaps
-                    if (taken) p.rect(slot[0], slot[1], slot[0] + SLOT - 1, slot[1] + SLOT - 1, K)
-                    p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, if (taken) null else TEAL)
+                    for (layer in ZrLayout.collectibleLayers(taken)) {
+                        val b = when (layer.piece) { ZrLayout.SlotPiece.TAKEN -> art.bonus; ZrLayout.SlotPiece.FILL -> art.bonusFill; ZrLayout.SlotPiece.OUTLINE -> art.bonusOutline }
+                        p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, layer.tint)
+                    }
                 }
             }
         } else {

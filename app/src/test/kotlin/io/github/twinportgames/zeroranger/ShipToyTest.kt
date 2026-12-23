@@ -199,15 +199,4 @@ class ShipToyTest {
         assertFalse(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b, slow, false))
         assertTrue(io.github.twinportgames.zeroranger.engine.ProbeDiff.differs(a, b, slow, true))
     }
-
-    @Test fun clockHidesLikeTheGamesHud() {
-        assertTrue(ZrHud.clockShown(1800.0, 1.0, 0.0))
-        assertFalse("no goal", ZrHud.clockShown(0.0, 1.0, 0.0))
-        assertFalse("boss fight: timer_wave_active is 0", ZrHud.clockShown(1800.0, 0.0, 0.0))
-        assertFalse("multiplier_mode 2", ZrHud.clockShown(1800.0, 1.0, 2.0))
-        assertFalse("multiplier_mode -2", ZrHud.clockShown(1800.0, 1.0, -2.0))
-        assertTrue("mode probe unavailable", ZrHud.clockShown(1800.0, 1.0, Double.NaN))
-        assertEquals(null, ZrHud.read(true, 1.0, 0.0, 0.0, 2.0, Double.NaN, 0.0, 1800.0, 42.0, 10.0, timerActive = 0.0)?.clock)
-        assertEquals("0:42.17", ZrHud.read(true, 1.0, 0.0, 0.0, 2.0, Double.NaN, 0.0, 1800.0, 42.0, 10.0)?.clock)
-    }
 }

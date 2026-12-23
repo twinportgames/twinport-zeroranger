@@ -59,6 +59,14 @@ open class Pen(private val canvas: Canvas, private val hits: MutableList<Hit>) {
         canvas.drawBitmap(b, x.toFloat(), y.toFloat(), bmp)
     }
 
+    /** Only the bottom [rows] rows of [b] at [x], [y], in one colour (the game's draw_sprite_part_ext of a digit's lower part). */
+    fun bitmapRows(b: Bitmap, x: Int, y: Int, rows: Int, tint: Int) {
+        canvas.save()
+        canvas.clipRect(x.toFloat(), (y + b.height - rows).toFloat(), (x + b.width).toFloat(), (y + b.height).toFloat())
+        bitmap(b, x, y, tint)
+        canvas.restore()
+    }
+
     /** [b] (flipped left to right when [mirror]) rolled by [radians] (clockwise positive) about its centre, its unrotated top-left at [x], [y]. */
     fun bitmapRolled(b: Bitmap, x: Int, y: Int, radians: Float, mirror: Boolean = false) {
         canvas.save()
