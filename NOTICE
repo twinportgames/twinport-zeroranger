@@ -48,13 +48,17 @@ Our patches to Butterscotch (patches/butterscotch/, applied in this order; all A
         texture page (the launcher and its companion screen draw the game's art from the user's own data.win; nothing is stored)
   0019  Host query: numeric element of a ds_list held in a global, and by list id (the ZeroRanger companion reads the stage's
         collectibles, global.bonuses); covered by --selftest-saves
+  0020  Bitwise operators work on 64-bit integers, as in GameMaker (& | ^ << >> ~ were done in 32 bits, so a game's own random number
+        generator built from them returned negative numbers; operands typed int32 on both sides keep 32-bit wrap-around)
+  0021  Requirement failures name the game code that was running (before abort() the VM logs the code entry, its self instance and
+        object, the event's object, the bytecode offset and up to eight callers; the hook is a weak symbol)
 
 Patches 0001 to 0005 are the V2 spike series (spikes/v2-butterscotch-saves in the Twinport core repo); 0006 to 0009 are the
 Void Stranger app's host queries and script_execute fix, carried unchanged; 0010 is the ZR1 patch; 0011 to 0016 are new here.
 
 Files in this repository derived from the Butterscotch Android frontend (src/android/frontend, AGPL-3.0):
-  engine/src/main/kotlin/io/github/twinportgames/voidstranger/engine/EglHost.kt      (from ButterscotchEGL.kt)
-  engine/src/main/kotlin/io/github/twinportgames/voidstranger/engine/GamepadRouter.kt (from GamepadRouter.kt)
+  engine/src/main/kotlin/io/github/twinportgames/zeroranger/engine/EglHost.kt      (from ButterscotchEGL.kt)
+  engine/src/main/kotlin/io/github/twinportgames/zeroranger/engine/GamepadRouter.kt (from GamepadRouter.kt)
   engine/src/main/kotlin/net/perfectdreams/butterscotch/android/ButterscotchNative.kt (the JNI class: its package and name
       are fixed by the native library; only the entry points this app uses are declared)
 None of the stock frontend's ads, billing, analytics, updater or network API code is included.

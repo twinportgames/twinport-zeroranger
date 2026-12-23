@@ -106,6 +106,9 @@ abstract class NativeView(context: Context, private val forcePortrait: Boolean? 
     protected abstract fun paint(p: Pen, w: Int, h: Int)
     protected open fun onHit(id: Int) {}
 
+    /** Sees every touch in canvas pixels first (the licence page's drag); returning true consumes it. */
+    protected open fun onCanvasTouch(action: Int, x: Int, y: Int): Boolean = false
+
     override fun onDraw(c: Canvas) {
         val (nw, nh) = NativeFit.canvas(width, height, forcePortrait)
         cw = nw; ch = nh
@@ -123,6 +126,7 @@ abstract class NativeView(context: Context, private val forcePortrait: Boolean? 
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val (x, y) = NativeFit.toCanvas(e.x, e.y, width, height, cw, ch)
+        if (onCanvasTouch(e.actionMasked, x, y)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { pressed = hits.lastOrNull { it.contains(x, y) }; return pressed != null }
             MotionEvent.ACTION_UP -> {

@@ -54,6 +54,9 @@ class LauncherActivity : Activity() {
     private var verified = false
     private var confirmRemove = false
     private var version = ""
+    /** The LICENSES page: the wrapped text of assets/licenses.txt while it is open (null when closed), and the first visible line. */
+    private var licenseLines: List<String>? = null
+    private var licenseScroll = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,7 +136,7 @@ class LauncherActivity : Activity() {
                     3 -> exportSaves()
                     4 -> pickSaveImport()
                     5 -> go(Page.SETTINGS)
-                    6 -> showMessage(LICENSE_LINES, true)
+                    6 -> openLicenses()
                 }
                 Page.IMPORT -> when (i) { 0 -> pickFolder(); 1 -> pickZip(); 2 -> go(Page.MAIN) }
                 Page.SETTINGS -> when (i) {
@@ -147,8 +150,20 @@ class LauncherActivity : Activity() {
 
     private fun go(p: Page) { page = p; selected = 0; confirmRemove = false; redraw() }
 
+    private fun openLicenses() {
+        val text = try { assets.open("licenses.txt").bufferedReader().use { it.readText() } } catch (e: Exception) { "LICENSE TEXT MISSING FROM THE APP." }
+        licenseLines = LicenseText.wrap(text, ZrScreens.LICENSE_WIDTH); licenseScroll = 0; redraw()
+    }
+
+    private fun scrollLicenses(delta: Int) {
+        val lines = licenseLines ?: return
+        val next = LicenseText.scrolled(licenseScroll, delta, lines.size)
+        if (next != licenseScroll) { licenseScroll = next; redraw() }
+    }
+
     private fun back() {
         when {
+            licenseLines != null -> { licenseLines = null; redraw() }
             message != null && !busy -> { message = null; redraw() }
             mode == Mode.READY && page != Page.MAIN -> go(Page.MAIN)
         }
@@ -160,11 +175,11 @@ class LauncherActivity : Activity() {
     override fun onKeyDown(keyCode: Int, e: KeyEvent): Boolean {
         val n = items().size
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (message == null && n > 0) { selected = (selected + n - 1) % n; redraw() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (message == null && n > 0) { selected = (selected + 1) % n; redraw() }
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (e.repeatCount == 0) choose(selected)
+            KeyEvent.KEYCODE_DPAD_UP -> if (licenseLines != null) scrollLicenses(-LicenseText.STEP) else if (message == null && n > 0) { selected = (selected + n - 1) % n; redraw() }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (licenseLines != null) scrollLicenses(LicenseText.STEP) else if (message == null && n > 0) { selected = (selected + 1) % n; redraw() }
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> if (e.repeatCount == 0) { if (licenseLines != null) back() else choose(selected) }
             KeyEvent.KEYCODE_BUTTON_B -> if (e.repeatCount == 0) back()
-            KeyEvent.KEYCODE_BACK -> { if (message != null || (mode == Mode.READY && page != Page.MAIN)) { back(); return true } }
+            KeyEvent.KEYCODE_BACK -> { if (licenseLines != null || message != null || (mode == Mode.READY && page != Page.MAIN)) { back(); return true } }
             else -> return super.onKeyDown(keyCode, e)
         }
         return true
@@ -174,6 +189,7 @@ class LauncherActivity : Activity() {
 
     private inner class LauncherView : NativeView(this@LauncherActivity, true) {
         override fun paint(p: Pen, w: Int, h: Int) {
+            licenseLines?.let { ZrScreens.ownLicenses(p, it, licenseScroll); return }
             val msg = message
             val ok = if (msg != null && messageOk) "OK" else null
             val art = ZrArtStore.art
@@ -190,6 +206,21 @@ class LauncherActivity : Activity() {
                 Mode.READY -> emptyList()
             }
             ZrScreens.ownMenu(p, "ZERORANGER", sub, items(), selected, body, if (mode == Mode.FIRST) 3 else 5, if (mode == Mode.FIRST) "NO GAME DATA IS INCLUDED" else null)
+        }
+
+        private var dragY = -1
+        private var dragged = false
+
+        /** The licence page: a drag scrolls it, a tap on the bottom line closes it. */
+        override fun onCanvasTouch(action: Int, x: Int, y: Int): Boolean {
+            if (licenseLines == null) return false
+            when (action) {
+                MotionEvent.ACTION_DOWN -> { dragY = y; dragged = false }
+                MotionEvent.ACTION_MOVE -> if (dragY >= 0 && Math.abs(y - dragY) >= 6) { dragged = true; scrollLicenses(if (y < dragY) LicenseText.STEP else -LicenseText.STEP); dragY = y }
+                MotionEvent.ACTION_UP -> { if (dragY >= 0 && !dragged && y >= ZrScreens.LICENSE_BAR_Y) back(); dragY = -1 }
+                MotionEvent.ACTION_CANCEL -> dragY = -1
+            }
+            return true
         }
 
         override fun onHit(id: Int) { selected = (id - ZrLayout.ID_ITEM).coerceIn(0, (items().size - 1).coerceAtLeast(0)); choose(selected) }
@@ -333,12 +364,6 @@ class LauncherActivity : Activity() {
     }
 
     private companion object {
-        val LICENSE_LINES = listOf(
-            "TWINPORT ZERORANGER IS FREE SOFTWARE UNDER THE GNU AGPL V3.",
-            "THE RUNNER IS BUTTERSCOTCH, ALSO AGPL V3, WITH TWINPORT PATCHES.",
-            "ZERORANGER IS A GAME BY SYSTEM ERASURE. THIS APP IS NOT AFFILIATED WITH THEM AND HOLDS NO GAME DATA: YOUR OWN FILES ARE READ ON THIS DEVICE.",
-            "SOURCE AND THE FULL NOTICE ARE IN THE TWINPORT-ZERORANGER REPOSITORY.",
-        )
         var debugIntentHandled = false
         const val REQ_FOLDER = 1
         const val REQ_ZIP = 2

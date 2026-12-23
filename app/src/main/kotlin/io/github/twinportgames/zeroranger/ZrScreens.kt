@@ -269,6 +269,22 @@ object ZrScreens {
         if (okLabel != null) ownButton(p, intArrayOf(48, 250, 191, 266), okLabel, true, ZrLayout.ID_ITEM)
     }
 
+    /** The LICENSES page (assets/licenses.txt) on the 240x320 main screen in our own pixels: [LicenseText.ROWS] lines at a time and a controls line at the foot. */
+    const val LICENSE_WIDTH = 195
+    const val LICENSE_BAR_Y = 292
+
+    fun ownLicenses(p: Pen, lines: List<String>, scroll: Int) {
+        chevrons(p, 240, 320)
+        p.ownCenter(120, 12, "LICENSES", ORANGE, slant = true, bold = true)
+        for (i in 0 until LicenseText.ROWS) lines.getOrNull(scroll + i)?.let { p.own(22, 30 + i * 10, it, PEACH) }
+        val more = LicenseText.maxScroll(lines.size)
+        if (more > 0) { // a thin scroll bar down the right
+            val top = 30; val bottom = 30 + LicenseText.ROWS * 10 - 4; val h = ((bottom - top) * LicenseText.ROWS / lines.size).coerceAtLeast(6)
+            p.rect(228, top + (bottom - top - h) * scroll / more, 229, top + (bottom - top - h) * scroll / more + h, TEAL)
+        }
+        p.ownCenter(120, 300, "UP DOWN: SCROLL   B: BACK", ORANGE)
+    }
+
     /** The first-run instructions on the 320x240 companion, in the own style. */
     fun ownCompanionSteps(p: Pen, w: Int, h: Int) {
         chevrons(p, w, h)
