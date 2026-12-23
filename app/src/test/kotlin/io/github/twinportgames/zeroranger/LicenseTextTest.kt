@@ -17,9 +17,21 @@ class LicenseTextTest {
         val lines = LicenseText.wrap(asset.readText(), 195)
         assertTrue(lines.size > 100)
         for (l in lines) {
-            assertTrue("too wide: $l", ZrOwnFont.measure(l) <= 195 || !l.contains(' '))
+            assertTrue("too wide: $l", ZrOwnFont.measure(l) <= 195)
             assertTrue("undrawable in: $l", ZrOwnFont.missing(l).isEmpty())
         }
+    }
+
+    @Test fun hardWrappedSourceLinesAreJoinedAndRulesShortened() {
+        val t = "=====\nHEAD\n=====\n" + "word ".repeat(13).trim() + "\ncontinues here\n\nshort line\nnext short line\n"
+        val lines = LicenseText.wrap(t, 195)
+        assertTrue(lines.none { it.startsWith("=====") && it.length > 60 })
+        assertTrue("a continuation must not stand alone: $lines", lines.none { it == "continues here" })
+        assertTrue(lines.contains("short line") && lines.contains("next short line"))
+    }
+
+    @Test fun aWordWiderThanTheLineIsCut() {
+        for (l in LicenseText.wrap("x".repeat(200), 195)) assertTrue(ZrOwnFont.measure(l) <= 195)
     }
 
     @Test fun scrollStaysInsideTheText() {
