@@ -56,6 +56,9 @@ Our patches to Butterscotch (patches/butterscotch/, applied in this order; all A
   0023  Loaded audio groups are kept by group number, not by load order (audio_group_is_loaded(N) is true only for a
         group that is loaded; found in the UFO 50 port, where games that load one music group on demand never started)
   0024  BS_AUDIO_DEVICE=null: the real audio backend on a null device, also when headless (for desktop regression tests)
+  0025  Host queries: a string held in a global or in an object's first instance, and a background's source pixels (the
+        ZeroRanger companion reads the track title and the flash texts the game has drawn, and draws the game's boss bar
+        from the user's own data.win; nothing is stored)
 
 Patches 0001 to 0005 are the V2 spike series (spikes/v2-butterscotch-saves in the Twinport core repo); 0006 to 0009 are the
 Void Stranger app's host queries and script_execute fix, carried unchanged; 0010 is the ZR1 patch; 0011 to 0016 are new here.

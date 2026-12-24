@@ -117,7 +117,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         StaleSettings.clean(paths.activeSlotDir)
         val r = RunnerHost(
             File(manifest.dir, "data.win").path, paths.activeSlotDir.path, paths.logFile.path,
-            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, ZrProbes.LISTS, this, ZrProbes.SLOW_GLOBALS,
+            ZrProbes.GLOBALS, ZrProbes.ARRAYS, ZrProbes.OBJECT_VARS, ZrProbes.OBJECT_ARRAYS, ZrProbes.PRESENCE, ZrProbes.LISTS, this, ZrProbes.SLOW_GLOBALS, ZrProbes.STRINGS,
         )
         runner = r
         // The companion's art (weapon icons, fonts, emblem) is read from the user's own data.win, off the render thread; nothing is stored.
@@ -273,6 +273,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         menuOpen = true
         router?.releaseAll() // nothing stays held in the game while the menu is up
         runner?.paused = true
+        companion?.setMenuOpen(true)
         drawer?.closeDrawers()
         showPage(Page.MAIN)
         menu.visibility = View.VISIBLE
@@ -284,6 +285,7 @@ class GameActivity : Activity(), RunnerHost.Listener {
         menu.visibility = View.GONE
         router?.refresh()
         runner?.paused = false
+        companion?.setMenuOpen(false)
     }
 
     private fun moveMenu(delta: Int) { menuModel.move(delta); menu.invalidate() }

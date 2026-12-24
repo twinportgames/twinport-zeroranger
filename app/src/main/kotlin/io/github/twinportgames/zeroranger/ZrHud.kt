@@ -5,9 +5,12 @@ package io.github.twinportgames.zeroranger
  * shows is read (ADR 0012; the duplication is the user's recorded exception for this game, docs/candidates.md in the core repo):
  *  - lives: global.player_lives[0], drawn as ship icons while global.entry_one is 1; a dream stage (global.dreaming above 0)
  *    always draws 2; nothing is drawn for a negative count unless global.determination is 1;
- *  - multiplier: global.multiplier_one plus 10 in tenths (plus 1 in a dream stage), as draw_multiplier builds it;
+ *  - multiplier: global.multiplier_one plus 10 in tenths (plus 1 in a dream stage), as draw_multiplier builds it; controller_hud_Draw_0 calls draw_multiplier only
+ *    while controller_hud.multiplier_mode is not 0 and controller_hud.multiplier_change is below 80 (the HUD slides it off for bosses), see [multiplierShown];
  *  - wave clock (White Vanilla only): drawn while global.difficulty is below 0 and global.timer_wave_goal is above 0; global.timer_wave seconds
- *    and timer_wave_frames counting up, or the time left to the goal while controller_hud.multiplier_mode is 2 or -2 (mini-bosses).
+ *    and timer_wave_frames counting up, or the time left to the goal while controller_hud.multiplier_mode is 2 or -2 (mini-bosses);
+ *  - boss time (every other mode): controller_boss_Draw_0 draws "TIME" and global.timer as three digits while global.difficulty is 0 or above and
+ *    controller_boss.mode is not 1, see [bossClock].
  * Score is not part of this HUD and is not read. Everything is hidden when the HUD object does not exist (title, menus, cutscenes).
  */
 object ZrHud {
@@ -23,6 +26,7 @@ object ZrHud {
         multiplier: Double, timerGoal: Double, timerSeconds: Double, timerFrames: Double,
         multiplierMode: Double = Double.NaN, difficulty: Double = Double.NaN,
         juiceOne: Double = Double.NaN, juiceShow: Double = Double.NaN,
+        multiplierChange: Double = Double.NaN, bossPresent: Boolean = false, bossMode: Double = Double.NaN, bossTimer: Double = Double.NaN,
     ): Values? {
         if (!hudPresent) return null
         val playerOne = entryOne == 1.0
@@ -36,12 +40,35 @@ object ZrHud {
         val shownBombs = if (playerOne && dreaming > 0 && !bombs.isNaN() && bombs >= 0) bombs.toInt() else null
         val frames = if (timerFrames.isNaN()) 0.0 else timerFrames
         val shownClock = when {
+            bossClockShown(bossPresent, difficulty, bossMode) -> if (bossTimer.isNaN()) null else bossClock(bossTimer)
             !clockShown(timerGoal, difficulty) || timerSeconds.isNaN() -> null
             multiplierMode == 2.0 || multiplierMode == -2.0 -> countdown(timerGoal, timerSeconds, frames)
             else -> clock(timerSeconds, frames)
         }
-        return Values(shownLives, shownBombs, multiplier(multiplier, dreaming > 0), shownClock, gauge(difficulty, juiceOne, juiceShow))
+        val multiplierUp = multiplierShown(multiplierMode, multiplierChange)
+        return Values(
+            shownLives, shownBombs, if (multiplierUp) multiplier(multiplier, dreaming > 0) else null, shownClock,
+            if (multiplierUp) gauge(difficulty, juiceOne, juiceShow) else null,
+        )
     }
+
+    /** Where controller_hud_Step_2 stops sliding the multiplier: at this multiplier_change it is off the screen and no longer drawn. */
+    const val MULTIPLIER_GONE = 80.0
+
+    /**
+     * Whether controller_hud_Draw_0 calls draw_multiplier: multiplier_mode is not 0 and multiplier_change is below 80. set_multiplier_mode turns the mode negative for
+     * bosses and Step_2 then slides multiplier_change up to 80, so the multiplier leaves the HUD and its value stands still. An unreadable value does not hide it.
+     */
+    fun multiplierShown(mode: Double, change: Double): Boolean = mode != 0.0 && !(change >= MULTIPLIER_GONE)
+
+    /**
+     * Whether controller_boss_Draw_0 draws its TIME: a controller_boss exists, global.difficulty is 0 or above (White Vanilla has its wave clock instead) and
+     * controller_boss.mode is not 1. An unreadable difficulty or mode does not hide it.
+     */
+    fun bossClockShown(bossPresent: Boolean, difficulty: Double, bossMode: Double): Boolean = bossPresent && !(difficulty < 0) && bossMode != 1.0
+
+    /** The boss time as the boss HUD writes it: max(global.timer, 0) after as many zeros as make three digits. */
+    fun bossClock(timer: Double): String = "%03d".format(Math.floor(timer).toInt().coerceAtLeast(0))
 
     /**
      * Whether controller_hud_Draw_0 draws the clock: global.difficulty below 0 (White Vanilla; vanilla_wave_start, which sets the goals, leaves at once

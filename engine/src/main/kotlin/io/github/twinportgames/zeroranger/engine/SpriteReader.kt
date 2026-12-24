@@ -8,6 +8,8 @@ import net.perfectdreams.butterscotch.android.ButterscotchNative
  */
 class SpriteReader private constructor() : AutoCloseable {
     fun frame(sprite: Int, frame: Int): ByteArray? = ButterscotchNative.copySourceFrameRgba(sprite, frame)
+    /** A background's pixels (patch 0025), in the same layout as [frame]. */
+    fun background(index: Int): ByteArray? = ButterscotchNative.copySourceBackgroundRgba(index)
     override fun close() = ButterscotchNative.closeSpriteSource()
 
     companion object {
