@@ -75,6 +75,11 @@ class ZrArt(
     val bonus: Bitmap, val bonusFill: Bitmap, val bonusOutline: Bitmap,
     /** The launcher toy's ships (Green Kite, White Vulture), each its roll frames from upright (index 0) to the back (index 10), as the game draws them while turning (the other half of the turn is these mirrored). Empty when this build's sprites don't match. */
     val toyShips: List<List<Bitmap>> = emptyList(),
+    /** The game's own flash art, null or empty when this build's sprites differ: the ALERT and WARNING texts (their flashing frames), the vertical WARNING, the big two-tone letters of PAUSE, the tall letters of the boss titles, the BGM note and the boss bar's picture. */
+    val alert: List<Bitmap> = emptyList(), val warning: List<Bitmap> = emptyList(), val warningV: List<Bitmap> = emptyList(),
+    val big: SpriteFace? = null, val tall: SpriteFace? = null, val note: Bitmap? = null, val bossBar: Bitmap? = null,
+    /** [bossBar] at twice its pixels, as the game draws it. */
+    val bossBar2: Bitmap? = null,
 ) {
     companion object {
         const val WHITE_FONT = 1211; const val SCORE_FONT = 1217; const val MULT_DIGITS = 1129; const val MULT_STUFF = 1133
@@ -82,6 +87,10 @@ class ZrArt(
         const val KITE = 28; const val VULTURE = 35; const val HATCH = 1046; const val LOGO = 1004; const val MENU_ARROW = 1208
         const val MULT_X_FRAME = 0; const val MULT_DOT_FRAME = 2
         const val WHITE_CHARS = 59
+        /** spr_alert_text, warning_text, warning_text_v: 7 frames each, cycling orange, white, orange. sprite_bossfont: "?", "!" then A to Z (the game adds it from character 63). sprite_rybbfont: the boss titles' letters. spr_bgmnote. */
+        const val ALERT = 795; const val WARNING = 793; const val WARNING_V = 794; const val BIG_FONT = 1216; const val TALL_FONT = 1214; const val NOTE = 1225
+        const val BIG_CHARS = "?!ABCDEFGHIJKLMNOPQRSTUVWXYZ"; const val TALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ2dfno01"
+        const val FLASH_FRAMES = 7
         const val SCORE_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+.:x,"
 
         /** Reads and checks one frame: the decoder's header must say the expected size. */
@@ -108,13 +117,20 @@ class ZrArt(
         private fun toyShip(read: SpriteReader, sprite: Int, w: Int, h: Int): List<Bitmap>? =
             (10 downTo 0).map { frame(read, sprite, it, w, h)?.bitmap() ?: return null }
 
-        private fun face(read: SpriteReader, sprite: Int, cell: Int, chars: String, space: Int): SpriteFace? {
+        private fun face(read: SpriteReader, sprite: Int, cell: Int, chars: String, space: Int): SpriteFace? = face(read, sprite, cell, cell, chars, space)
+
+        private fun face(read: SpriteReader, sprite: Int, cellW: Int, cellH: Int, chars: String, space: Int): SpriteFace? {
             val out = HashMap<Char, Bitmap>()
             for ((i, c) in chars.withIndex()) {
-                val f = frame(read, sprite, i, cell, cell) ?: return null
+                val f = frame(read, sprite, i, cellW, cellH) ?: return null
                 f.trimmedSideways()?.let { out[c] = it.bitmap() }
             }
-            return SpriteFace(out, space, cell)
+            return SpriteFace(out, space, cellH)
+        }
+
+        /** All [FLASH_FRAMES] frames of a flash text, or an empty list when one is missing or has another size. */
+        private fun frames(read: SpriteReader, sprite: Int, w: Int, h: Int): List<Bitmap> {
+            return (0 until FLASH_FRAMES).map { frame(read, sprite, it, w, h)?.bitmap() ?: return emptyList() }
         }
 
         /** Decodes everything, or null when the data.win does not hold the expected sprites. Blocking; run it off the UI thread. */
@@ -126,6 +142,7 @@ class ZrArt(
             val corners = (0..7).map { trimmed(TEXT_FRAME, it, 14, 14) ?: return null }
             val hatchA = frame(read, HATCH, 0, 92, 176)?.bitmap() ?: return null
             val hatchB = frame(read, HATCH, 1, 92, 176)?.bitmap() ?: return null
+            val bar = ZrWeapons.decode(read.background(ZrBossBar.ART) ?: ByteArray(0))?.takeIf { it.first == ZrBossBar.ART_W && it.second == ZrBossBar.ART_H }?.let { Frame(it.first, it.second, it.third).bitmap() }
             return ZrArt(
                 white, score, hud.digits.map { it.bitmap() }, hud.multX.bitmap(), hud.multDot.bitmap(),
                 trimmed(LIVES, 0, 9, 13) ?: return null,
@@ -136,6 +153,10 @@ class ZrArt(
                 frame(read, MENU_ARROW, 1, 6, 11)?.bitmap() ?: return null,
                 hud.bonus.bitmap(), hud.bonusFill.bitmap(), hud.bonusOutline.bitmap(),
                 listOfNotNull(toyShip(read, KITE, 17, 21), toyShip(read, VULTURE, 23, 18)),
+                frames(read, ALERT, 77, 16), frames(read, WARNING, 141, 16), frames(read, WARNING_V, 17, 124),
+                face(read, BIG_FONT, 17, 18, BIG_CHARS, 8), face(read, TALL_FONT, 10, 64, TALL_CHARS, 6),
+                trimmed(NOTE, 0, 8, 9),
+                bar, bar?.let { Bitmap.createScaledBitmap(it, it.width * 2, it.height * 2, false) },
             )
         }
     }

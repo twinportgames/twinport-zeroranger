@@ -62,6 +62,13 @@ object ButterscotchNative {
 
     external fun countObjectInstances(objectName: String): Int
 
+    /** Patch 0025: a global that holds a string, or null when it is missing or not a string. Render thread only. */
+    external fun peekGlobalString(varName: String): String?
+    /** Patch 0025: a string self variable of an object's first live instance, or null. Render thread only. */
+    external fun peekObjectString(objectName: String, varName: String): String?
+    /** Patch 0025: a background's pixels from the source opened with [openSpriteSource], in the layout of [copySourceFrameRgba]. Any thread. */
+    external fun copySourceBackgroundRgba(backgroundIndex: Int): ByteArray?
+
     /** Runs a GML script by name with no arguments (render thread, between frames). False when the game has no such script. */
     external fun callScript(name: String): Boolean
 

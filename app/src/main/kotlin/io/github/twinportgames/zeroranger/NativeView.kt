@@ -15,6 +15,8 @@ import android.view.View
 object ZrColors {
     const val K = 0xFF000000.toInt(); const val ORANGE = 0xFFFF8000.toInt(); const val PEACH = 0xFFFFC073.toInt()
     const val TEAL = 0xFF009479.toInt(); const val DTEAL = 0xFF004F4D.toInt(); const val WHITE = 0xFFFFFFFF.toInt()
+    /** A colour at half brightness, alpha kept: how the companion dims its HUD while the game is paused. */
+    fun dim(color: Int): Int = (color and 0xFF000000.toInt()) or ((color ushr 1) and 0x7F7F7F)
     /** The menu emblem's backdrop tint. */
     const val EMBLEM = 0xFF003232.toInt()
 }
@@ -48,14 +50,18 @@ open class Pen(private val canvas: Canvas, private val hits: MutableList<Hit>) {
     private val fill = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
     private val bmp = Paint().apply { isAntiAlias = false; isFilterBitmap = false }
     private val tints = HashMap<Int, PorterDuffColorFilter>()
+    private val halve = PorterDuffColorFilter(0xFF808080.toInt(), PorterDuff.Mode.MULTIPLY)
+    /** While true every rectangle and bitmap is drawn at half brightness ([ZrColors.dim]): the paused companion. */
+    var dim = false
 
-    open fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) { fill.color = color; canvas.drawRect(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat(), fill) }
+    open fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) { fill.color = if (dim) ZrColors.dim(color) else color; canvas.drawRect(x0.toFloat(), y0.toFloat(), (x1 + 1).toFloat(), (y1 + 1).toFloat(), fill) }
     fun hline(x0: Int, x1: Int, y: Int, color: Int) = rect(x0, y, x1, y, color)
     fun dot(x: Int, y: Int, color: Int) = rect(x, y, x, y, color)
     fun clear() = canvas.drawColor(ZrColors.K)
 
     open fun bitmap(b: Bitmap, x: Int, y: Int, tint: Int? = null) {
-        bmp.colorFilter = tint?.let { t -> tints.getOrPut(t) { PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) } }
+        val shade = if (dim && tint != null) ZrColors.dim(tint) else tint
+        bmp.colorFilter = shade?.let { t -> tints.getOrPut(t) { PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) } } ?: if (dim) halve else null
         canvas.drawBitmap(b, x.toFloat(), y.toFloat(), bmp)
     }
 

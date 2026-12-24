@@ -20,6 +20,9 @@ data class ObjectArrayProbe(val objectName: String, val variableName: String, va
 /** A numeric self variable of an object's first live instance, read from the running game. */
 data class ObjectVarProbe(val objectName: String, val variableName: String)
 
+/** A string the game holds (patch 0025): a global when [objectName] is null, else a self variable of that object's first live instance. */
+data class StringProbe(val objectName: String?, val variableName: String)
+
 /**
  * What the render thread publishes for the UI. [globals] and [objectVars] line up with the probes the host was built with
  * (NaN when unavailable); [presence] holds the live instance counts of the presence objects, in order.
@@ -33,6 +36,8 @@ data class RunnerSnapshot(
     val objectArrays: DoubleArray = DoubleArray(0),
     val presence: IntArray = IntArray(0),
     val lists: DoubleArray = DoubleArray(0),
+    /** One entry per string probe, null when the game has no such string right now. */
+    val strings: List<String?> = emptyList(),
 )
 
 /**
@@ -55,6 +60,7 @@ class RunnerHost(
     private val listener: Listener,
     /** Globals (by name) that change every frame and only need showing a few times a second, such as the stage clock. They never trigger a publish on their own between [SLOW_EVERY] frames. */
     private val slowGlobals: Set<String> = emptySet(),
+    private val stringProbes: List<StringProbe> = emptyList(),
 ) : GamepadSink {
     interface Listener {
         /** The game asked to exit (game_end). Called on the render thread. */
@@ -222,6 +228,7 @@ class RunnerHost(
     private val curO = DoubleArray(objectArrayProbes.size); private val prevO = DoubleArray(objectArrayProbes.size) { Double.NaN }
     private val curP = IntArray(presenceObjects.size); private val prevP = IntArray(presenceObjects.size) { -1 }
     private val curL = DoubleArray(listProbes.size); private val prevL = DoubleArray(listProbes.size) { Double.NaN }
+    private val curS = arrayOfNulls<String>(stringProbes.size); private val prevS = arrayOfNulls<String>(stringProbes.size)
     private val slowIdx = BooleanArray(globalNames.size) { globalNames[it] in slowGlobals }
     private var publishedFps = -1
     private var publishedRoom = Int.MIN_VALUE
@@ -234,15 +241,16 @@ class RunnerHost(
         for (i in curO.indices) curO[i] = objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) }
         for (i in curP.indices) curP[i] = ButterscotchNative.countObjectInstances(presenceObjects[i])
         for (i in curL.indices) curL[i] = listProbes[i].let { ButterscotchNative.peekGlobalListReal(it.variableName, it.index) }
+        for (i in curS.indices) curS[i] = stringProbes[i].let { if (it.objectName == null) ButterscotchNative.peekGlobalString(it.variableName) else ButterscotchNative.peekObjectString(it.objectName, it.variableName) }
         val room = ButterscotchNative.getCurrentRoomIndex()
         val fast = ProbeDiff.differs(curA, prevA) || ProbeDiff.differs(curV, prevV) || ProbeDiff.differs(curO, prevO) ||
-            ProbeDiff.differs(curP, prevP) || ProbeDiff.differs(curL, prevL) || ProbeDiff.differs(curG, prevG, slowIdx, false) ||
+            ProbeDiff.differs(curP, prevP) || ProbeDiff.differs(curL, prevL) || ProbeDiff.differs(curS, prevS) || ProbeDiff.differs(curG, prevG, slowIdx, false) ||
             fps != publishedFps || room != publishedRoom
         val slow = frame % SLOW_EVERY == 0 && ProbeDiff.differs(curG, prevG, slowIdx, true)
         if (!fast && !slow) return false
-        curG.copyInto(prevG); curA.copyInto(prevA); curV.copyInto(prevV); curO.copyInto(prevO); curP.copyInto(prevP); curL.copyInto(prevL)
+        curG.copyInto(prevG); curA.copyInto(prevA); curV.copyInto(prevV); curO.copyInto(prevO); curP.copyInto(prevP); curL.copyInto(prevL); curS.copyInto(prevS)
         publishedFps = fps; publishedRoom = room
-        snapshot = RunnerSnapshot(fps, room, curG.copyOf(), curA.copyOf(), curV.copyOf(), curO.copyOf(), curP.copyOf(), curL.copyOf())
+        snapshot = RunnerSnapshot(fps, room, curG.copyOf(), curA.copyOf(), curV.copyOf(), curO.copyOf(), curP.copyOf(), curL.copyOf(), curS.toList())
         return true
     }
 
@@ -277,6 +285,10 @@ object ProbeDiff {
         return false
     }
     fun differs(a: IntArray, b: IntArray): Boolean {
+        for (i in a.indices) if (a[i] != b[i]) return true
+        return false
+    }
+    fun differs(a: Array<String?>, b: Array<String?>): Boolean {
         for (i in a.indices) if (a[i] != b[i]) return true
         return false
     }

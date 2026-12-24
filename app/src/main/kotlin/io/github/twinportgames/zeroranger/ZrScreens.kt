@@ -18,6 +18,14 @@ class HudModel(
     val ship: Int? = null, val weapons: List<Int> = emptyList(),
     /** One entry per collectible slot of the stage, true when taken; null when the game has none. */
     val collectibles: List<Boolean>? = null,
+    /** The current track's title as the game's own popup named it (see [ZrSong]); null for none. */
+    val song: String? = null,
+    /** The flash the game is drawing on the top screen right now (see [ZrFlashes]). */
+    val flash: ZrFlash? = null,
+    /** The boss bar while the game draws one (see [ZrBossBar]). */
+    val bossBar: ZrBossBar.Bar? = null,
+    /** The game is paused, by its own pause menu or by Twinport's Back menu (see [ZrPause]). */
+    val paused: Boolean = false,
 )
 
 /** Touch target ids and rectangles of the companion, in canvas pixels, shared by drawing and tests. */
@@ -83,6 +91,80 @@ object ZrLayout {
     const val CLOCK_LABEL_W = 34
     /** Clear space kept between the LIVES row and the TIME label. */
     const val LIVES_MARGIN = 6
+
+    // ---- the song title's row ----
+
+    /** A stretch of the title in one colour: [light] is the part after the game's " - ", which its popup draws in the lighter fire colour. */
+    data class Run(val text: String, val light: Boolean)
+
+    /** Line height of the song rows, and how far above the canvas's foot the last one starts (the row above the FPS counter). */
+    const val SONG_STEP = 11; const val SONG_ABOVE_FOOT = 36
+
+    /**
+     * The title as rows of runs: one row when it fits [maxWidth], otherwise wrapped at spaces (the turned 240-wide canvas). The colour changes
+     * where the game's popup changes it, see [ZrSong.parts]; a run never holds both colours. Runs of a row are drawn a space apart.
+     */
+    fun songRows(title: String, maxWidth: Int, measure: (String) -> Int): List<List<Run>> {
+        val (a, b) = ZrSong.parts(title)
+        val words = a.split(' ').filter { it.isNotEmpty() }.map { it to false } + (b?.split(' ')?.filter { it.isNotEmpty() }?.map { it to true } ?: emptyList())
+        val lines = ArrayList<ArrayList<Pair<String, Boolean>>>(); var line = ArrayList<Pair<String, Boolean>>()
+        for (word in words) {
+            if (line.isNotEmpty() && measure((line + word).joinToString(" ") { it.first }) > maxWidth) { lines += line; line = ArrayList() }
+            line += word
+        }
+        if (line.isNotEmpty()) lines += line
+        return lines.map { l ->
+            val runs = ArrayList<Run>()
+            for ((text, light) in l) {
+                val last = runs.lastOrNull()
+                if (last != null && last.light == light) runs[runs.size - 1] = Run(last.text + " " + text, light) else runs += Run(text, light)
+            }
+            runs
+        }
+    }
+
+    /** Top of each of [rows] song rows on a canvas [h] tall: the last sits above the FPS counter, earlier ones stack upwards. */
+    fun songRowYs(h: Int, rows: Int): List<Int> = List(rows) { h - SONG_ABOVE_FOOT - (rows - 1 - it) * SONG_STEP }
+
+    /** Where the rows at the foot begin (3 pixels of clear space above the song's first row, or above the FPS counter), or null when the foot is empty. */
+    fun footTop(h: Int, songRows: Int, fps: Boolean): Int? = when {
+        songRows > 0 -> songRowYs(h, songRows).first() - 3
+        fps -> h - 23
+        else -> null
+    }
+
+    // ---- the boss bar ----
+
+    /** How the boss bar's picture sits on the canvas: [scale] of its pixels, left edge [x], top [y]. */
+    data class BarPlan(val scale: Int, val x: Int, val y: Int)
+
+    /** The game draws the bar picture ([artW] wide) at twice its pixels, 290 wide; the 320-wide canvas does the same, the turned 240-wide one shows it once, both centred. */
+    fun barPlan(w: Int, artW: Int): BarPlan { val scale = if (w >= artW * 2 + 16) 2 else 1; return BarPlan(scale, (w - artW * scale) / 2, 27) }
+
+    /** A game x (its picture starts at x 16, in twice-pixel units) on the canvas. */
+    fun barX(plan: BarPlan, gameX: Int): Int = plan.x + (gameX - 16) * plan.scale / 2
+
+    // ---- the block under the top rows ----
+
+    /** Vertical places of the stage companion's pieces. [multiplierY] is null while the multiplier is not drawn. */
+    data class Middle(val emblemCy: Int, val ruleY: Int, val multiplierY: Int?, val shipY: Int, val weaponsY: Int, val slotsY: Int)
+
+    /**
+     * The usual layout puts the multiplier under the rule and the ship, weapons and collectibles under it. While a boss bar is up ([boss]) the rule moves
+     * below the bar; if the game also hides its multiplier then (it does in boss fights), the ship, weapons and collectibles move up to the middle of the emblem.
+     */
+    fun middle(w: Int, h: Int, boss: Boolean, multiplierUp: Boolean, hasShip: Boolean): Middle {
+        val rule = if (boss) 47 else 24
+        if (boss && !multiplierUp) { val cy = h / 2 + 6; return Middle(cy, rule, null, cy - 18, cy, cy + 24) }
+        val my = if (h > w) 88 else 64; val ry = my + 62; val wy = if (hasShip) ry + 22 else ry
+        return Middle(h / 2 + 2, rule, if (multiplierUp) my else null, ry + 2, wy, wy + 28)
+    }
+
+    /** Whether the PAUSE word ([wordH] tall, 2 clear pixels each side) fits between the rule and a piece that starts at [nextY]. */
+    fun pauseFits(ruleY: Int, nextY: Int, wordH: Int): Boolean = nextY - ruleY - 1 >= wordH + 4
+
+    /** Top of the PAUSE word ([wordH] tall), centred in the clear space between the rule and the next piece below it. */
+    fun pauseY(ruleY: Int, nextY: Int, wordH: Int): Int = ruleY + 1 + (nextY - ruleY - 1 - wordH) / 2
 
     enum class SlotPiece { TAKEN, FILL, OUTLINE }
 
@@ -161,12 +243,30 @@ object ZrScreens {
      * The in-game companion, touch-free: HUD copy, the chosen ship and owned weapons, the stage's collectibles, and the FPS counter when it is on
      * (FPS on and off are a launcher setting, not a control here). Canvas is 320x240 or, turned with the game, 240x320.
      */
-    fun companion(p: Pen, art: ZrArt?, w: Int, h: Int, m: HudModel, fpsText: String?) {
-        val portrait = h > w; val cx = w / 2
+    fun companion(p: Pen, art: ZrArt?, w: Int, h: Int, m: HudModel, fpsText: String?, tick: Int = 0) {
+        val cx = w / 2
         if (art == null) { companionOwn(p, w, h, m, fpsText); return }
         if (m.hudUp) {
-            emblem(p, art, cx, h / 2 + 2)
-            p.hline(8, w - 9, 24, DTEAL)
+            p.dim = m.paused // the HUD stays readable at half brightness; the PAUSE word and the FPS counter are drawn at full
+            val bar = m.bossBar?.takeIf { art.bossBar != null }
+            val shipIcon = m.ship?.let { art.ships.getOrNull(it) }
+            val ruleY = if (bar != null) 47 else 24
+            val bandY = (if (h > w) 88 else 64) - 4
+            // a banner wide enough to reach the BOMBS count (the turned canvas, dream stages) starts a row lower
+            val bannerY = ruleY + 6 + if (m.bombs != null && m.flash is ZrFlash.Banner && cx - art.white.width(m.flash.a) / 2 < 68) 14 else 0
+            val flashTop = when (m.flash) { is ZrFlash.Alert -> bandY; is ZrFlash.Warning -> bandY - 4; is ZrFlash.Columns -> ruleY + 2; is ZrFlash.Banner -> bannerY; null -> null }
+            // paused: the PAUSE word needs the space under the rule; a flash that leaves none waits, undrawn, until the game goes on (it is frozen meanwhile)
+            val flash = m.flash?.takeUnless { m.paused && art.big != null && !ZrLayout.pauseFits(ruleY, flashTop!!, art.big.height) }
+            // the game hides its own multiplier under the ALERT band, and the band sits where the multiplier does
+            val mid = ZrLayout.middle(w, h, bar != null, m.multiplier != null && flash !is ZrFlash.Alert, shipIcon != null)
+            emblem(p, art, cx, mid.emblemCy)
+            val songLines = m.song?.let { ZrLayout.songRows(it, w - 16 - songLead(art)) { t -> art.white.width(t) } }
+            if (flash is ZrFlash.Columns) {
+                // the columns run the whole field, as on the top screen; the top rows and the song and FPS rows stay clear of them
+                warningColumns(p, art, w, h, mid.ruleY + 2, tick); p.rect(0, 0, w - 1, mid.ruleY + 1, K)
+                ZrLayout.footTop(h, songLines?.size ?: 0, fpsText != null)?.let { p.rect(0, it, w - 1, h - 1, K) }
+            }
+            p.hline(8, w - 9, mid.ruleY, DTEAL)
             // the TIME label's left edge bounds the LIVES row: the row shrinks to one icon and a count rather than run into it
             val clockX = m.clock?.let { w - 8 - art.score.width(it) }
             val livesLimit = if (clockX != null) clockX - ZrLayout.CLOCK_LABEL_W - ZrLayout.LIVES_MARGIN else w - 9
@@ -179,31 +279,110 @@ object ZrScreens {
             m.clock?.let { t ->
                 p.text(art.score, clockX!!, 6, t, PEACH); p.text(art.white, clockX - ZrLayout.CLOCK_LABEL_W, 8, "TIME", TEAL)
             }
-            m.bombs?.let { n -> p.text(art.white, 8, 30, "BOMBS", TEAL); p.text(art.score, 50, 28, n.toString(), PEACH) }
-            val my = if (portrait) 88 else 64
-            m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s, m.gauge) }
-            // the chosen ship centred on its own row, the owned weapons centred on the row below, then the stage's collectibles
-            val shipIcon = m.ship?.let { art.ships.getOrNull(it) }
-            val weaponIcons = m.weapons.mapNotNull { art.powerups.getOrNull(it) }
-            val ry = my + 62
-            if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), ry + 2, ORANGE)
-            val wy = if (shipIcon != null) ry + 22 else ry
-            weaponRowXs(cx, weaponIcons.size).forEachIndexed { i, x -> p.bitmap(weaponIcons[i], x, wy) }
-            // the stage's collectibles, in the game's own icons and drawn as its stage-clear screen draws them
-            m.collectibles?.let { c ->
-                val ty = wy + 28
-                c.forEachIndexed { i, taken ->
-                    val slot = collectibleSlot(cx, i, c.size, ty)
-                    for (layer in ZrLayout.collectibleLayers(taken)) {
-                        val b = when (layer.piece) { ZrLayout.SlotPiece.TAKEN -> art.bonus; ZrLayout.SlotPiece.FILL -> art.bonusFill; ZrLayout.SlotPiece.OUTLINE -> art.bonusOutline }
-                        p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, layer.tint)
+            if (bar != null) bossBar(p, art.bossBar!!, art.bossBar2 ?: art.bossBar, w, bar)
+            val belowRule = mid.ruleY + 4
+            m.bombs?.let { n -> p.text(art.white, 8, belowRule + 2, "BOMBS", TEAL); p.text(art.score, 50, belowRule, n.toString(), PEACH) }
+            val wide = flash is ZrFlash.Columns || flash is ZrFlash.Warning // these two take the whole field under the top rows, as they do on the top screen
+            if (!wide) {
+                mid.multiplierY?.let { my -> m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s, m.gauge) } }
+                // the chosen ship centred on its own row, the owned weapons centred on the row below, then the stage's collectibles
+                val weaponIcons = m.weapons.mapNotNull { art.powerups.getOrNull(it) }
+                if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), mid.shipY, ORANGE)
+                weaponRowXs(cx, weaponIcons.size).forEachIndexed { i, x -> p.bitmap(weaponIcons[i], x, mid.weaponsY) }
+                // the stage's collectibles, in the game's own icons and drawn as its stage-clear screen draws them
+                m.collectibles?.let { c ->
+                    c.forEachIndexed { i, taken ->
+                        val slot = collectibleSlot(cx, i, c.size, mid.slotsY)
+                        for (layer in ZrLayout.collectibleLayers(taken)) {
+                            val b = when (layer.piece) { ZrLayout.SlotPiece.TAKEN -> art.bonus; ZrLayout.SlotPiece.FILL -> art.bonusFill; ZrLayout.SlotPiece.OUTLINE -> art.bonusOutline }
+                            p.bitmap(b, slot[0] + (SLOT - b.width) / 2, slot[1] + (SLOT - b.height) / 2, layer.tint)
+                        }
                     }
                 }
+            }
+            when (flash) {
+                is ZrFlash.Alert -> alertBand(p, art, w, bandY, flash, tick)
+                is ZrFlash.Warning -> warningBand(p, art, w, bandY - 4, flash, tick)
+                is ZrFlash.Banner -> { p.center(art.white, cx, bannerY, flash.a, WHITE); p.center(art.white, cx, bannerY + 13, flash.b, PEACH) }
+                else -> {}
+            }
+            songLines?.let { songRows(p, art, w, h, it) }
+            p.dim = false
+            if (m.paused) art.big?.let { big ->
+                // the game's own word in its own pause-title letters, in the clear space under the rule
+                val next = (if (flash != null) flashTop else null) ?: mid.multiplierY ?: mid.shipY
+                bigWord(p, big, cx, ZrLayout.pauseY(mid.ruleY, next, big.height), PAUSE_WORD)
             }
         } else {
             idleCard(p, art, w, h, null, null)
         }
         fpsText?.let { p.center(art.white, cx, h - 20, it, TEAL) }
+    }
+
+    /** What the game's pause menu is headed (controller_pause_Draw_0 pushes this string). */
+    const val PAUSE_WORD = "PAUSE"
+
+    /** A word in the big two-tone letters, in their own colours, two pixels apart, centred on [cx]. */
+    private fun bigWord(p: Pen, f: SpriteFace, cx: Int, y: Int, word: String) {
+        val glyphs = word.mapNotNull { f.glyphs[it] }
+        var x = cx - (glyphs.sumOf { it.width + 2 } - 2) / 2
+        for (g in glyphs) { p.bitmap(g, x, y); x += g.width + 2 }
+    }
+
+    /** The song title's row or rows above the FPS counter: the game's note, then the title in the popup's two colours. */
+    private fun songLead(a: ZrArt): Int = (a.note?.width ?: 0) + 4
+
+    private fun songRows(p: Pen, a: ZrArt, w: Int, h: Int, rows: List<List<ZrLayout.Run>>) {
+        val noteW = songLead(a)
+        val ys = ZrLayout.songRowYs(h, rows.size)
+        for ((i, row) in rows.withIndex()) {
+            val textW = row.sumOf { a.white.width(it.text) } + (row.size - 1) * a.white.space
+            val lead = if (i == 0) noteW else 0
+            var x = w / 2 - (lead + textW) / 2
+            if (i == 0) { a.note?.let { p.bitmap(it, x, ys[i] + 2, ORANGE) }; x += lead }
+            for (run in row) { p.text(a.white, x, ys[i], run.text, if (run.light) PEACH else ORANGE); x += a.white.width(run.text) + a.white.space }
+        }
+    }
+
+    /** The boss bar under the top row: the game's blocks ([ZrBossBar.segments]), then its bar picture in black over them, which leaves the ticks. */
+    private fun bossBar(p: Pen, art: Bitmap, art2: Bitmap, w: Int, bar: ZrBossBar.Bar) {
+        val plan = ZrLayout.barPlan(w, art.width)
+        val y0 = plan.y + plan.scale; val y1 = plan.y + 7 * plan.scale
+        for (s in ZrBossBar.segments(bar)) p.rect(ZrLayout.barX(plan, s.x0), y0, ZrLayout.barX(plan, s.x1), y1, s.color)
+        p.bitmap(if (plan.scale == 2) art2 else art, plan.x, plan.y, K)
+    }
+
+    /** Which of a flash text's 7 frames shows at [tick]: the game steps its image a little slower than once a frame. */
+    private fun flashFrame(frames: List<Bitmap>, tick: Int): Bitmap = frames[Math.floorMod(tick / 4, frames.size)]
+
+    /** The ALERT band where the multiplier sits: two white lines, the game's ALERT text scrolling between them, its subtitle lines under it. */
+    private fun alertBand(p: Pen, a: ZrArt, w: Int, top: Int, f: ZrFlash.Alert, tick: Int) {
+        if (a.alert.isEmpty()) return
+        p.rect(0, top + 1, w - 1, top + 55, K)
+        p.hline(0, w - 1, top, WHITE); p.hline(0, w - 1, top + 56, WHITE)
+        val period = a.alert[0].width + 3
+        for (x in ZrFlashes.copies(ZrFlashes.scroll(tick, period), period, w)) p.bitmap(flashFrame(a.alert, tick), x, top + 6)
+        p.center(a.white, w / 2, top + 28, f.upper, WHITE); p.center(a.white, w / 2, top + 41, f.lower, WHITE)
+    }
+
+    /** The WARNING band and, under it, the boss title in the game's tall letters. */
+    private fun warningBand(p: Pen, a: ZrArt, w: Int, top: Int, f: ZrFlash.Warning, tick: Int) {
+        if (a.warning.isEmpty()) return
+        p.hline(0, w - 1, top, WHITE); p.hline(0, w - 1, top + 24, WHITE)
+        val period = a.warning[0].width + 6
+        for (x in ZrFlashes.copies(ZrFlashes.scroll(tick, period), period, w)) p.bitmap(flashFrame(a.warning, tick), x, top + 4)
+        a.tall?.let { p.center(it, w / 2, top + 32, f.name, ORANGE) }
+    }
+
+    /** Columns of the vertical WARNING from [top] to the foot, every second one half a text lower, as the top screen staggers them. */
+    private fun warningColumns(p: Pen, a: ZrArt, w: Int, h: Int, top: Int, tick: Int) {
+        if (a.warningV.isEmpty()) return
+        val colW = a.warningV[0].width; val colH = a.warningV[0].height
+        val n = (w - 40) / 38 + 1; val x0 = (w - ((n - 1) * 38 + colW)) / 2
+        for (i in 0 until n) {
+            var y = top + (i % 2) * (colH / 2) - colH
+            while (y < h) { p.bitmap(a.warningV[Math.floorMod(tick / 4 + i, a.warningV.size)], x0 + i * 38, y); y += colH }
+        }
     }
 
     private fun companionOwn(p: Pen, w: Int, h: Int, m: HudModel, fpsText: String?) {
