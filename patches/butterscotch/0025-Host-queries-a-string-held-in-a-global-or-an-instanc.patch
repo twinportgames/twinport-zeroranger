@@ -1,0 +1,189 @@
+From 93421a1d9207a2b491c2933c2defc9a8ef7496a9 Mon Sep 17 00:00:00 2001
+From: twinport <noreply@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:57:05 +0100
+Subject: [PATCH] Host queries: a string held in a global or an instance, and a
+ background's source pixels (Twinport)
+
+peekGlobalString and peekObjectString return a string the game holds (a global, or a self variable of the first
+instance of an object, descendants included), or null when it is missing or is not a string. The ZeroRanger companion
+reads the track title its BGM popup has typed and the texts of the flashes the game is drawing.
+
+copySourceBackgroundRgba returns a background's pixels from the sprite source, in the layout of copySourceFrameRgba
+(the companion draws the game's boss bar picture from the user's own data.win; nothing is stored).
+
+The save self-test checks the string queries.
+---
+ src/android/main.c   | 48 ++++++++++++++++++++++++++++++++++++++++++--
+ src/selftest_saves.c | 15 ++++++++++++++
+ src/vm_builtins.c    | 30 +++++++++++++++++++++++++++
+ src/vm_builtins.h    |  2 ++
+ 4 files changed, 93 insertions(+), 2 deletions(-)
+
+diff --git a/src/android/main.c b/src/android/main.c
+index 7b63a70..367c560 100644
+--- a/src/android/main.c
++++ b/src/android/main.c
+@@ -212,6 +212,30 @@ JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalArrayReal)(JNIEnv* env, MAYBE_UNUSED
+     return result;
+ }
+ 
++// Twinport: a global that holds a string, or null when it is missing or not a string. Render thread only.
++JNIEXPORT jstring JNICALL JNI_FN(peekGlobalString)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jVar) {
++    Runner* runner = gRunner;
++    if (runner == nullptr || runner->currentRoom == nullptr) return nullptr;
++    const char* var = (*env)->GetStringUTFChars(env, jVar, nullptr);
++    const char* value = VMBuiltins_peekGlobalString(runner, var);
++    jstring result = value != nullptr ? (*env)->NewStringUTF(env, value) : nullptr;
++    (*env)->ReleaseStringUTFChars(env, jVar, var);
++    return result;
++}
++
++// Twinport: a string self variable of the first live instance of an object, or null. Render thread only.
++JNIEXPORT jstring JNICALL JNI_FN(peekObjectString)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jObject, jstring jVar) {
++    Runner* runner = gRunner;
++    if (runner == nullptr || runner->currentRoom == nullptr) return nullptr;
++    const char* object = (*env)->GetStringUTFChars(env, jObject, nullptr);
++    const char* var = (*env)->GetStringUTFChars(env, jVar, nullptr);
++    const char* value = VMBuiltins_peekObjectString(runner, object, var);
++    jstring result = value != nullptr ? (*env)->NewStringUTF(env, value) : nullptr;
++    (*env)->ReleaseStringUTFChars(env, jVar, var);
++    (*env)->ReleaseStringUTFChars(env, jObject, object);
++    return result;
++}
++
+ // Twinport: one numeric element of a ds_list held in a global (index -1: the size); NaN when unavailable. Render thread only.
+ JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalListReal)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jVar, jint index) {
+     Runner* runner = gRunner;
+@@ -288,12 +312,24 @@ static int gPageW = 0, gPageH = 0;
+ 
+ static void dropPageCache(void) { free(gPagePixels); gPagePixels = nullptr; gPageOwner = nullptr; gPageId = -1; }
+ 
++static jbyteArray copyTpagRgba(JNIEnv* env, DataWin* dw, const char* dataWinPath, int32_t tpagIdx);
++
+ static jbyteArray copyFrameRgba(JNIEnv* env, DataWin* dw, const char* dataWinPath, jint spriteIndex, jint frame) {
+     if (dw == nullptr || dataWinPath == nullptr) return nullptr;
+     if (0 > spriteIndex || (uint32_t) spriteIndex >= dw->sprt.count) return nullptr;
+     Sprite* sprite = &dw->sprt.sprites[spriteIndex];
+     if (0 > frame || (uint32_t) frame >= sprite->textureCount || sprite->tpagIndices == nullptr) return nullptr;
+-    int32_t tpagIdx = sprite->tpagIndices[frame];
++    return copyTpagRgba(env, dw, dataWinPath, sprite->tpagIndices[frame]);
++}
++
++// Twinport: a background's pixels (GameMaker 1.x backgrounds such as ZeroRanger's boss_bar), in the same layout as a sprite frame.
++static jbyteArray copyBackgroundRgba(JNIEnv* env, DataWin* dw, const char* dataWinPath, jint backgroundIndex) {
++    if (dw == nullptr || dataWinPath == nullptr) return nullptr;
++    if (0 > backgroundIndex || (uint32_t) backgroundIndex >= dw->bgnd.count) return nullptr;
++    return copyTpagRgba(env, dw, dataWinPath, dw->bgnd.backgrounds[backgroundIndex].tpagIndex);
++}
++
++static jbyteArray copyTpagRgba(JNIEnv* env, DataWin* dw, const char* dataWinPath, int32_t tpagIdx) {
+     if (0 > tpagIdx || (uint32_t) tpagIdx >= dw->tpag.count) return nullptr;
+     TexturePageItem* tp = &dw->tpag.items[tpagIdx];
+     if (!tp->present || 0 > tp->texturePageId || (uint32_t) tp->texturePageId >= dw->txtr.count) return nullptr;
+@@ -359,7 +395,7 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(copySpriteFrameRgba)(JNIEnv* env, MAYBE_UNUS
+ JNIEXPORT jboolean JNICALL JNI_FN(openSpriteSource)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jPath) {
+     const char* path = (*env)->GetStringUTFChars(env, jPath, nullptr);
+     DataWin* dw = DataWin_parse(path, (DataWinParserOptions) {
+-        .parseGen8 = true, .parseSprt = true, .parseTpag = true, .parseTxtr = true, .parseStrg = true,
++        .parseGen8 = true, .parseSprt = true, .parseBgnd = true, .parseTpag = true, .parseTxtr = true, .parseStrg = true,
+         .lazyLoadTextures = true, .loadType = DATAWINLOADTYPE_LOAD_PER_CHUNK,
+     });
+     pthread_mutex_lock(&gSpriteMutex);
+@@ -380,6 +416,14 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(copySourceFrameRgba)(JNIEnv* env, MAYBE_UNUS
+     return r;
+ }
+ 
++// Twinport: like copySourceFrameRgba, for a background of the source opened with openSpriteSource. Any thread.
++JNIEXPORT jbyteArray JNICALL JNI_FN(copySourceBackgroundRgba)(JNIEnv* env, MAYBE_UNUSED jclass cls, jint backgroundIndex) {
++    pthread_mutex_lock(&gSpriteMutex);
++    jbyteArray r = copyBackgroundRgba(env, gSpriteSource, gSpriteSourcePath, backgroundIndex);
++    pthread_mutex_unlock(&gSpriteMutex);
++    return r;
++}
++
+ JNIEXPORT void JNICALL JNI_FN(closeSpriteSource)(MAYBE_UNUSED JNIEnv* env, MAYBE_UNUSED jclass cls) {
+     pthread_mutex_lock(&gSpriteMutex);
+     dropPageCache();
+diff --git a/src/selftest_saves.c b/src/selftest_saves.c
+index f34711f..cc0bc5c 100644
+--- a/src/selftest_saves.c
++++ b/src/selftest_saves.c
+@@ -125,6 +125,21 @@ int SelfTestSaves_run(Runner* runner) {
+     RValue ld[1] = { lst };
+     call(runner, "ds_list_destroy", ld, 1);
+ 
++    // ---- string host queries (patch 0025) ----
++    CHECK(VMBuiltins_peekGlobalString(runner, "twinport_no_such_global") == nullptr);
++    CHECK(VMBuiltins_peekObjectString(runner, "twinport_no_such_object", "x") == nullptr);
++    if (shgeti(runner->vmContext->varNameMap, (char*) "bgms_show") >= 0) { // ZeroRanger: the title its BGM popup types out
++        RValue gs[2] = { S("bgms_show"), S(": SELFTEST") };
++        call(runner, "variable_global_set", gs, 2);
++        const char* got = VMBuiltins_peekGlobalString(runner, "bgms_show");
++        CHECK(got != nullptr && strcmp(got, ": SELFTEST") == 0);
++        RValue gn[2] = { S("bgms_show"), R(3) };
++        call(runner, "variable_global_set", gn, 2);
++        CHECK(VMBuiltins_peekGlobalString(runner, "bgms_show") == nullptr); // a number is not a string
++        RValue ge[2] = { S("bgms_show"), S("") };
++        call(runner, "variable_global_set", ge, 2);
++    }
++
+     // ---- buffer_peek must not move the cursor ----
+     RValue bc[3] = { R(16), R(0), R(1) }; // size 16, buffer_fixed (0), alignment 1
+     RValue buf = call(runner, "buffer_create", bc, 3);
+diff --git a/src/vm_builtins.c b/src/vm_builtins.c
+index cb137e5..5b2be15 100644
+--- a/src/vm_builtins.c
++++ b/src/vm_builtins.c
+@@ -24841,6 +24841,36 @@ bool VMBuiltins_peekGlobalListReal(struct Runner* runner, const char* varName, i
+     return VMBuiltins_peekDsListReal(runner, RValue_toInt32(*ref), index, out);
+ }
+ 
++// Host query (Twinport): a global that holds a string (e.g. global.bgms_show, the track title ZeroRanger's own BGM popup types out). Returns the game's
++// own buffer, valid until the next game step, or nullptr when the global is missing or not a string. Render thread only.
++const char* VMBuiltins_peekGlobalString(struct Runner* runner, const char* varName) {
++    if (runner == nullptr || runner->vmContext == nullptr || runner->vmContext->globalScopeInstance == nullptr) return nullptr;
++    VMContext* ctx = runner->vmContext;
++    ptrdiff_t slot = shgeti(ctx->varNameMap, (char*) varName);
++    if (0 > slot) return nullptr;
++    RValue* ref = IntRValueHashMap_findSlot(&((Instance*) ctx->globalScopeInstance)->selfVars, ctx->varNameMap[slot].value);
++    if (ref == nullptr || ref->type != RVALUE_STRING) return nullptr;
++    return ref->string;
++}
++
++// Host query (Twinport): a string self variable of the first live instance of the named object (e.g. miniwarning_after.texta_show). Returns the game's
++// own buffer, valid until the next game step, or nullptr when there is no instance or the variable is not a string. Render thread only.
++const char* VMBuiltins_peekObjectString(struct Runner* runner, const char* objectName, const char* varName) {
++    if (runner == nullptr || runner->dataWin == nullptr || runner->instancesByObject == nullptr) return nullptr;
++    int32_t objIndex = -1;
++    repeat(runner->dataWin->objt.count, i) {
++        const char* name = runner->dataWin->objt.objects[i].name;
++        if (name != nullptr && strcmp(name, objectName) == 0) { objIndex = (int32_t) i; break; }
++    }
++    if (objIndex < 0 || arrlen(runner->instancesByObject[objIndex]) == 0) return nullptr;
++    VMContext* ctx = runner->vmContext;
++    ptrdiff_t slot = shgeti(ctx->varNameMap, (char*) varName);
++    if (0 > slot) return nullptr;
++    RValue v = Instance_getSelfVar(runner->instancesByObject[objIndex][0], ctx->varNameMap[slot].value);
++    if (v.type != RVALUE_STRING) return nullptr;
++    return v.string;
++}
++
+ // Host query (Twinport): a numeric global scalar (e.g. global.tate_angle). Render thread only.
+ bool VMBuiltins_peekGlobalReal(struct Runner* runner, const char* varName, double* out) {
+     if (runner == nullptr || runner->vmContext == nullptr || runner->vmContext->globalScopeInstance == nullptr) return false;
+diff --git a/src/vm_builtins.h b/src/vm_builtins.h
+index 110beeb..2895b5e 100644
+--- a/src/vm_builtins.h
++++ b/src/vm_builtins.h
+@@ -296,6 +296,8 @@ void VMBuiltins_setVariable(VMContext* ctx, Instance* inst, int16_t builtinVarId
+ // Twinport host query: one numeric cell of a ds_grid held in a self variable of the first live instance of an object. Render thread only.
+ bool VMBuiltins_peekObjectGridCell(struct Runner* runner, const char* objectName, const char* varName, int32_t x, int32_t y, double* out);
+ 
++const char* VMBuiltins_peekGlobalString(struct Runner* runner, const char* varName);
++const char* VMBuiltins_peekObjectString(struct Runner* runner, const char* objectName, const char* varName);
+ bool VMBuiltins_peekDsListReal(struct Runner* runner, int32_t listId, int32_t index, double* out);
+ bool VMBuiltins_peekGlobalListReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+ bool VMBuiltins_peekGlobalArrayReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+-- 
+2.50.1 (Apple Git-155)
+
