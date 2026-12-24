@@ -1,5 +1,7 @@
 package io.github.twinportgames.zeroranger
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import io.github.twinportgames.zeroranger.ZrColors.K
 import io.github.twinportgames.zeroranger.ZrColors.ORANGE
 import io.github.twinportgames.zeroranger.ZrColors.PEACH
@@ -248,5 +250,109 @@ class PauseTest {
         assertEquals(35, ZrLayout.pauseY(ruleY = 24, nextY = 64, wordH = 18))
         assertEquals(47, ZrLayout.pauseY(ruleY = 24, nextY = 88, wordH = 18))
         assertEquals(69, ZrLayout.pauseY(ruleY = 47, nextY = 108, wordH = 18))
+    }
+}
+
+/** What [ZrScreens.companion] draws for the new states, on a pen that records instead of painting. */
+class CompanionAdditionsDrawTest {
+    private class Rec : Pen(Canvas(), ArrayList()) {
+        class Blit(val b: Bitmap, val x: Int, val y: Int, val tint: Int?, val dim: Boolean)
+        class Box(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val color: Int)
+        val blits = ArrayList<Blit>(); val rects = ArrayList<Box>()
+        override fun rect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) { rects += Box(x0, y0, x1, y1, color) }
+        override fun bitmap(b: Bitmap, x: Int, y: Int, tint: Int?) { blits += Blit(b, x, y, tint, dim) }
+    }
+
+    // android.jar's Bitmap has no public constructor; the tests compare identities (width and height read as 0)
+    private fun bmp(): Bitmap {
+        val u = Class.forName("sun.misc.Unsafe"); val f = u.getDeclaredField("theUnsafe"); f.isAccessible = true
+        return u.getMethod("allocateInstance", Class::class.java).invoke(f.get(null), Bitmap::class.java) as Bitmap
+    }
+
+    private val white = SpriteFace(mapOf('A' to bmp(), 'B' to bmp()), 4, 8)
+    private val big = SpriteFace("PAUSE".associateWith { bmp() }, 8, 18)
+    private val tall = SpriteFace(mapOf('C' to bmp()), 6, 64)
+    private val four = List(4) { bmp() }
+    private val art = ZrArt(
+        white, white, List(10) { bmp() }, bmp(), bmp(), bmp(), List(6) { bmp() }, List(7) { bmp() }, four, four, bmp(), bmp(), bmp(), bmp(), bmp(), bmp(), bmp(), bmp(),
+        alert = List(7) { bmp() }, warning = List(7) { bmp() }, warningV = List(7) { bmp() }, big = big, tall = tall, note = bmp(), bossBar = bmp(), bossBar2 = bmp(),
+    )
+    private fun stage(multiplier: String? = "x4.5", clock: String? = null, song: String? = null, flash: ZrFlash? = null, bossBar: ZrBossBar.Bar? = null, paused: Boolean = false) =
+        HudModel(hudUp = true, lives = 3, multiplier = multiplier, clock = clock, ship = 0, collectibles = listOf(false, true, false), song = song, flash = flash, bossBar = bossBar, paused = paused)
+    private fun draw(m: HudModel, w: Int = 320, h: Int = 240, fps: String? = "AB"): Rec { val r = Rec(); ZrScreens.companion(r, art, w, h, m, fps, 5); return r }
+    private fun Rec.has(b: Bitmap?) = blits.any { it.b === b }
+    private fun Rec.of(b: Bitmap?) = blits.filter { it.b === b }
+
+    @Test fun plainStageDrawsNoneOfTheNewPieces() {
+        val r = draw(stage())
+        assertFalse(r.has(art.note)); assertFalse(r.has(art.bossBar2)); assertFalse(r.blits.any { it.b in art.alert || it.b in art.warning || it.b in big.glyphs.values })
+        assertTrue(r.blits.none { it.dim })
+        assertEquals(128, r.of(art.ships[0]).single().y)
+    }
+
+    @Test fun songRowSitsAboveTheFpsCounterWithTheGamesNote() {
+        val r = draw(stage(song = "AB - BA"))
+        val note = r.of(art.note).single()
+        assertEquals(206, note.y); assertEquals(ORANGE, note.tint)
+        val row = r.blits.filter { it.y == 204 }
+        assertEquals(listOf(ORANGE, ORANGE, PEACH, PEACH), row.map { it.tint }) // "AB -" then "BA": the dash has no glyph in this face
+    }
+
+    @Test fun alertBandReplacesTheMultiplierAndKeepsTheRest() {
+        val r = draw(stage(flash = ZrFlash.Alert("AB", "BA")))
+        assertTrue(r.of(art.alert[1]).isNotEmpty()); assertTrue(r.of(art.alert[1]).all { it.y == 66 }) // tick 5: the second frame
+        assertTrue("the multiplier's digits are gone", r.blits.none { it.b in art.digits })
+        assertTrue(r.has(art.ships[0])); assertTrue(r.has(art.lives))
+        assertEquals(listOf(88, 88, 101, 101), r.blits.filter { it.tint == WHITE && (it.y == 88 || it.y == 101) }.map { it.y })
+    }
+
+    @Test fun warningBandTakesTheFieldAndNamesTheBoss() {
+        val r = draw(stage(multiplier = null, flash = ZrFlash.Warning("C")))
+        assertTrue(r.of(art.warning[1]).isNotEmpty()); assertTrue(r.of(art.warning[1]).all { it.y == 60 })
+        val name = r.of(tall.glyphs['C']).single(); assertEquals(88, name.y); assertEquals(ORANGE, name.tint)
+        assertFalse(r.has(art.ships[0])); assertTrue(r.has(art.lives))
+    }
+
+    @Test fun bannerLinesUnderTheRule() {
+        val r = draw(stage(flash = ZrFlash.Banner("AB", "BA")))
+        assertEquals(2, r.blits.count { it.y == 30 && it.tint == WHITE }); assertEquals(2, r.blits.count { it.y == 43 && it.tint == PEACH })
+        assertTrue("the multiplier stays", r.blits.any { it.b in art.digits })
+    }
+
+    @Test fun bossBarWithoutTheMultiplierCentresTheShip() {
+        val r = draw(stage(multiplier = null, clock = "A", bossBar = ZrBossBar.Bar(-1.0, 108.0, 54.0)))
+        val bar = r.of(art.bossBar2).single(); assertEquals(15, bar.x); assertEquals(27, bar.y); assertEquals(K, bar.tint)
+        val blocks = r.rects.filter { it.y0 == 29 && it.y1 == 41 }
+        assertEquals(listOf(PEACH, WHITE, ORANGE, PEACH), blocks.map { it.color })
+        assertEquals(listOf(17, 17, 160, 160), blocks.map { it.x0 }); assertEquals(listOf(160, 160, 303, 231), blocks.map { it.x1 })
+        assertEquals(108, r.of(art.ships[0]).single().y)
+        assertTrue(r.rects.any { it.y0 == 47 && it.y1 == 47 }) // the rule under the bar
+    }
+
+    @Test fun bossBarOnTheTurnedCanvasUsesTheArtOnce() {
+        val r = draw(stage(multiplier = null, bossBar = ZrBossBar.Bar(-1.0, 108.0, 108.0)), w = 240, h = 320)
+        val bar = r.of(art.bossBar).single(); assertEquals(47, bar.x); assertFalse(r.has(art.bossBar2))
+    }
+
+    @Test fun pausedDimsTheHudAndDrawsTheGamesWordAtFullBrightness() {
+        val r = draw(stage(paused = true, song = "AB"))
+        val word = r.blits.filter { it.b in big.glyphs.values }
+        assertEquals("PAUSE".map { big.glyphs[it] }, word.map { it.b })
+        assertTrue(word.all { !it.dim && it.y == 35 && it.tint == null })
+        val fps = r.blits.filter { it.y == 220 }; assertEquals(2, fps.size); assertTrue(fps.none { it.dim })
+        val hud = r.blits - word.toSet() - fps.toSet()
+        assertTrue(hud.isNotEmpty()); assertTrue("everything else is dimmed", hud.all { it.dim })
+    }
+
+    @Test fun pausedKeepsTheAlertBandAndHoldsBackAFlashThatLeavesNoRoom() {
+        val alert = draw(stage(paused = true, flash = ZrFlash.Alert("AB", "BA")))
+        assertTrue(alert.has(art.alert[1])); assertEquals(33, alert.blits.first { it.b in big.glyphs.values }.y)
+        val banner = draw(stage(paused = true, flash = ZrFlash.Banner("AB", "BA")))
+        assertEquals(0, banner.blits.count { it.y == 30 }); assertEquals(35, banner.blits.first { it.b in big.glyphs.values }.y)
+    }
+
+    @Test fun nothingNewWithoutTheHud() {
+        val r = draw(HudModel(hudUp = false, song = "AB", paused = true, flash = ZrFlash.Columns, bossBar = ZrBossBar.Bar(-1.0, 1.0, 1.0)))
+        assertFalse(r.has(art.note)); assertFalse(r.has(art.bossBar2)); assertTrue(r.blits.none { it.b in big.glyphs.values || it.dim })
     }
 }

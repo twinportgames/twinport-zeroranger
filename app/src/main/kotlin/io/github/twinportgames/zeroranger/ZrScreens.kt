@@ -346,7 +346,7 @@ object ZrScreens {
 
     /** The boss bar under the top row: the game's blocks ([ZrBossBar.segments]), then its bar picture in black over them, which leaves the ticks. */
     private fun bossBar(p: Pen, art: Bitmap, art2: Bitmap, w: Int, bar: ZrBossBar.Bar) {
-        val plan = ZrLayout.barPlan(w, art.width)
+        val plan = ZrLayout.barPlan(w, ZrBossBar.ART_W)
         val y0 = plan.y + plan.scale; val y1 = plan.y + 7 * plan.scale
         for (s in ZrBossBar.segments(bar)) p.rect(ZrLayout.barX(plan, s.x0), y0, ZrLayout.barX(plan, s.x1), y1, s.color)
         p.bitmap(if (plan.scale == 2) art2 else art, plan.x, plan.y, K)
@@ -378,6 +378,7 @@ object ZrScreens {
     private fun warningColumns(p: Pen, a: ZrArt, w: Int, h: Int, top: Int, tick: Int) {
         if (a.warningV.isEmpty()) return
         val colW = a.warningV[0].width; val colH = a.warningV[0].height
+        if (colH <= 0) return
         val n = (w - 40) / 38 + 1; val x0 = (w - ((n - 1) * 38 + colW)) / 2
         for (i in 0 until n) {
             var y = top + (i % 2) * (colH / 2) - colH
