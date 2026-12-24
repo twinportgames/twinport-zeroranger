@@ -52,7 +52,8 @@ object ZrProbes {
         ObjectVarProbe("controller_hud", "multiplier_mode"), ObjectVarProbe("controller_hud", "juice_show"),
         ObjectVarProbe("controller_hud", "multiplier_change"), ObjectVarProbe("controller_boss", "mode"),
         ObjectVarProbe("controller_boss", "hp_fill"), ObjectVarProbe("controller_boss", "boss_hp"), ObjectVarProbe("controller_boss", "boss_hp_b"),
-    ) + ZrFlashes.MINI.map { ObjectVarProbe(it, "phase") } + ZrFlashes.WARNINGS.map { ObjectVarProbe(it, "phase") }
+    ) + ZrFlashes.MINI.map { ObjectVarProbe(it, "phase", visibleOnly = true) } + ZrFlashes.WARNINGS.map { ObjectVarProbe(it, "phase", visibleOnly = true) }
+    // The flash objects are read only from an instance the game is drawing (patch 0027): a stage's warning object is in the room, invisible, from the stage's start.
     private const val BOSS_HP_FILL = 4
     private const val BOSS_HP = 5
     private const val BOSS_HP_B = 6
@@ -64,8 +65,8 @@ object ZrProbes {
      * WARNING's title; the two lines typed after a mini-boss. See [ZrFlashes].
      */
     val STRINGS = listOf(StringProbe(null, "bgms_show")) +
-        ZrFlashes.MINI.map { StringProbe(it, "warning_subtitle_upper") } + ZrFlashes.MINI.map { StringProbe(it, "warning_subtitle") } +
-        ZrFlashes.WARNINGS.map { StringProbe(it, "boss_name") } +
+        ZrFlashes.MINI.map { StringProbe(it, "warning_subtitle_upper", visibleOnly = true) } + ZrFlashes.MINI.map { StringProbe(it, "warning_subtitle", visibleOnly = true) } +
+        ZrFlashes.WARNINGS.map { StringProbe(it, "boss_name", visibleOnly = true) } +
         listOf(StringProbe(ZrFlashes.AFTER, "texta_show"), StringProbe(ZrFlashes.AFTER, "textb_show"))
     private const val S_SONG = 0
     private const val S_MINI_UPPER = 1

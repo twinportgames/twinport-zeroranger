@@ -18,10 +18,10 @@ data class ListProbe(val variableName: String, val index: Int)
 data class ObjectArrayProbe(val objectName: String, val variableName: String, val index: Int)
 
 /** A numeric self variable of an object's first live instance, read from the running game. */
-data class ObjectVarProbe(val objectName: String, val variableName: String)
+data class ObjectVarProbe(val objectName: String, val variableName: String, val visibleOnly: Boolean = false)
 
 /** A string the game holds (patch 0025): a global when [objectName] is null, else a self variable of that object's first live instance. */
-data class StringProbe(val objectName: String?, val variableName: String)
+data class StringProbe(val objectName: String?, val variableName: String, val visibleOnly: Boolean = false)
 
 /**
  * What the render thread publishes for the UI. [globals] and [objectVars] line up with the probes the host was built with
@@ -237,11 +237,11 @@ class RunnerHost(
     private fun readProbes(frame: Int, fps: Int): Boolean {
         for (i in curG.indices) curG[i] = ButterscotchNative.peekGlobalReal(globalNames[i])
         for (i in curA.indices) curA[i] = arrayProbes[i].let { ButterscotchNative.peekGlobalArrayReal(it.variableName, it.index) }
-        for (i in curV.indices) curV[i] = objectProbes[i].let { ButterscotchNative.peekObjectReal(it.objectName, it.variableName) }
+        for (i in curV.indices) curV[i] = objectProbes[i].let { if (it.visibleOnly) ButterscotchNative.peekVisibleObjectReal(it.objectName, it.variableName) else ButterscotchNative.peekObjectReal(it.objectName, it.variableName) }
         for (i in curO.indices) curO[i] = objectArrayProbes[i].let { ButterscotchNative.peekObjectArrayReal(it.objectName, it.variableName, it.index) }
         for (i in curP.indices) curP[i] = ButterscotchNative.countObjectInstances(presenceObjects[i])
         for (i in curL.indices) curL[i] = listProbes[i].let { ButterscotchNative.peekGlobalListReal(it.variableName, it.index) }
-        for (i in curS.indices) curS[i] = stringProbes[i].let { if (it.objectName == null) ButterscotchNative.peekGlobalString(it.variableName) else ButterscotchNative.peekObjectString(it.objectName, it.variableName) }
+        for (i in curS.indices) curS[i] = stringProbes[i].let { if (it.objectName == null) ButterscotchNative.peekGlobalString(it.variableName) else if (it.visibleOnly) ButterscotchNative.peekVisibleObjectString(it.objectName, it.variableName) else ButterscotchNative.peekObjectString(it.objectName, it.variableName) }
         val room = ButterscotchNative.getCurrentRoomIndex()
         val fast = ProbeDiff.differs(curA, prevA) || ProbeDiff.differs(curV, prevV) || ProbeDiff.differs(curO, prevO) ||
             ProbeDiff.differs(curP, prevP) || ProbeDiff.differs(curL, prevL) || ProbeDiff.differs(curS, prevS) || ProbeDiff.differs(curG, prevG, slowIdx, false) ||

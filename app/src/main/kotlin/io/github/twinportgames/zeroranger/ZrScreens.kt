@@ -283,8 +283,9 @@ object ZrScreens {
             val belowRule = mid.ruleY + 4
             m.bombs?.let { n -> p.text(art.white, 8, belowRule + 2, "BOMBS", TEAL); p.text(art.score, 50, belowRule, n.toString(), PEACH) }
             val wide = flash is ZrFlash.Columns || flash is ZrFlash.Warning // these two take the whole field under the top rows, as they do on the top screen
+            // the multiplier follows the game's own HUD alone: the game takes it off itself when a warning starts (set_multiplier_mode), a moment after the columns come up
+            mid.multiplierY?.let { my -> m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s, m.gauge) } }
             if (!wide) {
-                mid.multiplierY?.let { my -> m.multiplier?.let { s -> p.center(art.white, cx, my, "MULTIPLIER", PEACH); multiplier(p, art, cx, my + 14, s, m.gauge) } }
                 // the chosen ship centred on its own row, the owned weapons centred on the row below, then the stage's collectibles
                 val weaponIcons = m.weapons.mapNotNull { art.powerups.getOrNull(it) }
                 if (shipIcon != null) p.bitmap(shipIcon, centredX(cx, shipIcon.width), mid.shipY, ORANGE)

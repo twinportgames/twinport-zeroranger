@@ -66,6 +66,9 @@ object ButterscotchNative {
     external fun peekGlobalString(varName: String): String?
     /** Patch 0025: a string self variable of an object's first live instance, or null. Render thread only. */
     external fun peekObjectString(objectName: String, varName: String): String?
+    /** Patch 0027: [peekObjectReal] and [peekObjectString] of the first instance the game is drawing (not destroyed, built-in visible true); NaN or null when there is none. Render thread only. */
+    external fun peekVisibleObjectReal(objectName: String, varName: String): Double
+    external fun peekVisibleObjectString(objectName: String, varName: String): String?
     /** Patch 0025: a background's pixels from the source opened with [openSpriteSource], in the layout of [copySourceFrameRgba]. Any thread. */
     external fun copySourceBackgroundRgba(backgroundIndex: Int): ByteArray?
 

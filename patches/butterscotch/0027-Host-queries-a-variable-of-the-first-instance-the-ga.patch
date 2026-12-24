@@ -1,0 +1,136 @@
+From 095a65f6cd25f1bfccef77e6331ea9f9ad8b1e85 Mon Sep 17 00:00:00 2001
+From: twinport <noreply@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 08:57:59 +0100
+Subject: [PATCH] Host queries: a variable of the first instance the game is
+ drawing (Twinport)
+
+peekVisibleObjectReal and peekVisibleObjectString are peekObjectReal and peekObjectString of the first instance of an
+object (descendants included) that is not destroyed and whose built-in visible is true. GameMaker runs no Draw event
+for an invisible instance, and ZeroRanger keeps each stage's boss warning in the room, invisible, from the start of
+the stage: the companion showed the WARNING for the whole stage because the plain queries answer for it.
+---
+ src/android/main.c   | 26 ++++++++++++++++++++++++++
+ src/selftest_saves.c |  2 ++
+ src/vm_builtins.c    | 42 ++++++++++++++++++++++++++++++++++++++++++
+ src/vm_builtins.h    |  2 ++
+ 4 files changed, 72 insertions(+)
+
+diff --git a/src/android/main.c b/src/android/main.c
+index 367c560..c76067b 100644
+--- a/src/android/main.c
++++ b/src/android/main.c
+@@ -236,6 +236,32 @@ JNIEXPORT jstring JNICALL JNI_FN(peekObjectString)(JNIEnv* env, MAYBE_UNUSED jcl
+     return result;
+ }
+ 
++// Twinport: peekObjectString and peekObjectReal of the first instance the game is drawing (not destroyed, visible). Render thread only.
++JNIEXPORT jstring JNICALL JNI_FN(peekVisibleObjectString)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jObject, jstring jVar) {
++    Runner* runner = gRunner;
++    if (runner == nullptr || runner->currentRoom == nullptr) return nullptr;
++    const char* object = (*env)->GetStringUTFChars(env, jObject, nullptr);
++    const char* var = (*env)->GetStringUTFChars(env, jVar, nullptr);
++    const char* value = VMBuiltins_peekVisibleObjectString(runner, object, var);
++    jstring result = value != nullptr ? (*env)->NewStringUTF(env, value) : nullptr;
++    (*env)->ReleaseStringUTFChars(env, jVar, var);
++    (*env)->ReleaseStringUTFChars(env, jObject, object);
++    return result;
++}
++
++JNIEXPORT jdouble JNICALL JNI_FN(peekVisibleObjectReal)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jObject, jstring jVar) {
++    Runner* runner = gRunner;
++    double result = 0.0 / 0.0;
++    if (runner == nullptr || runner->currentRoom == nullptr) return result;
++    const char* object = (*env)->GetStringUTFChars(env, jObject, nullptr);
++    const char* var = (*env)->GetStringUTFChars(env, jVar, nullptr);
++    double value = 0.0;
++    if (VMBuiltins_peekVisibleObjectReal(runner, object, var, &value)) result = value;
++    (*env)->ReleaseStringUTFChars(env, jVar, var);
++    (*env)->ReleaseStringUTFChars(env, jObject, object);
++    return result;
++}
++
+ // Twinport: one numeric element of a ds_list held in a global (index -1: the size); NaN when unavailable. Render thread only.
+ JNIEXPORT jdouble JNICALL JNI_FN(peekGlobalListReal)(JNIEnv* env, MAYBE_UNUSED jclass cls, jstring jVar, jint index) {
+     Runner* runner = gRunner;
+diff --git a/src/selftest_saves.c b/src/selftest_saves.c
+index cc0bc5c..2d41019 100644
+--- a/src/selftest_saves.c
++++ b/src/selftest_saves.c
+@@ -128,6 +128,8 @@ int SelfTestSaves_run(Runner* runner) {
+     // ---- string host queries (patch 0025) ----
+     CHECK(VMBuiltins_peekGlobalString(runner, "twinport_no_such_global") == nullptr);
+     CHECK(VMBuiltins_peekObjectString(runner, "twinport_no_such_object", "x") == nullptr);
++    { double d = 0; CHECK(!VMBuiltins_peekVisibleObjectReal(runner, "twinport_no_such_object", "x", &d)); }
++    CHECK(VMBuiltins_peekVisibleObjectString(runner, "twinport_no_such_object", "x") == nullptr);
+     if (shgeti(runner->vmContext->varNameMap, (char*) "bgms_show") >= 0) { // ZeroRanger: the title its BGM popup types out
+         RValue gs[2] = { S("bgms_show"), S(": SELFTEST") };
+         call(runner, "variable_global_set", gs, 2);
+diff --git a/src/vm_builtins.c b/src/vm_builtins.c
+index 4a4950e..ab54a79 100644
+--- a/src/vm_builtins.c
++++ b/src/vm_builtins.c
+@@ -24867,6 +24867,48 @@ const char* VMBuiltins_peekObjectString(struct Runner* runner, const char* objec
+     return v.string;
+ }
+ 
++// Host queries (Twinport): like peekObjectString and peekObjectReal, but of the first instance the game is drawing: one that is not destroyed and whose
++// built-in "visible" is true (GameMaker runs no Draw event for an invisible instance). ZeroRanger keeps each stage's boss warning in the room, invisible,
++// from the start of the stage. Descendants count, as in the other object queries. Render thread only.
++static Instance* firstVisibleInstance(struct Runner* runner, const char* objectName) {
++    if (runner == nullptr || runner->dataWin == nullptr || runner->instancesByObject == nullptr) return nullptr;
++    int32_t objIndex = -1;
++    repeat(runner->dataWin->objt.count, i) {
++        const char* name = runner->dataWin->objt.objects[i].name;
++        if (name != nullptr && strcmp(name, objectName) == 0) { objIndex = (int32_t) i; break; }
++    }
++    if (objIndex < 0) return nullptr;
++    int32_t n = (int32_t) arrlen(runner->instancesByObject[objIndex]);
++    repeat(n, k) {
++        Instance* inst = runner->instancesByObject[objIndex][k];
++        if (inst != nullptr && !inst->destroyed && inst->visible) return inst;
++    }
++    return nullptr;
++}
++
++const char* VMBuiltins_peekVisibleObjectString(struct Runner* runner, const char* objectName, const char* varName) {
++    Instance* inst = firstVisibleInstance(runner, objectName);
++    if (inst == nullptr) return nullptr;
++    VMContext* ctx = runner->vmContext;
++    ptrdiff_t slot = shgeti(ctx->varNameMap, (char*) varName);
++    if (0 > slot) return nullptr;
++    RValue v = Instance_getSelfVar(inst, ctx->varNameMap[slot].value);
++    if (v.type != RVALUE_STRING) return nullptr;
++    return v.string;
++}
++
++bool VMBuiltins_peekVisibleObjectReal(struct Runner* runner, const char* objectName, const char* varName, double* out) {
++    Instance* inst = firstVisibleInstance(runner, objectName);
++    if (inst == nullptr) return false;
++    VMContext* ctx = runner->vmContext;
++    ptrdiff_t slot = shgeti(ctx->varNameMap, (char*) varName);
++    if (0 > slot) return false;
++    RValue v = Instance_getSelfVar(inst, ctx->varNameMap[slot].value);
++    if (v.type != RVALUE_REAL && v.type != RVALUE_INT32) return false;
++    *out = (double) RValue_toReal(v);
++    return true;
++}
++
+ // Host query (Twinport): a numeric global scalar (e.g. global.tate_angle). Render thread only.
+ bool VMBuiltins_peekGlobalReal(struct Runner* runner, const char* varName, double* out) {
+     if (runner == nullptr || runner->vmContext == nullptr || runner->vmContext->globalScopeInstance == nullptr) return false;
+diff --git a/src/vm_builtins.h b/src/vm_builtins.h
+index 2895b5e..e1a8982 100644
+--- a/src/vm_builtins.h
++++ b/src/vm_builtins.h
+@@ -298,6 +298,8 @@ bool VMBuiltins_peekObjectGridCell(struct Runner* runner, const char* objectName
+ 
+ const char* VMBuiltins_peekGlobalString(struct Runner* runner, const char* varName);
+ const char* VMBuiltins_peekObjectString(struct Runner* runner, const char* objectName, const char* varName);
++const char* VMBuiltins_peekVisibleObjectString(struct Runner* runner, const char* objectName, const char* varName);
++bool VMBuiltins_peekVisibleObjectReal(struct Runner* runner, const char* objectName, const char* varName, double* out);
+ bool VMBuiltins_peekDsListReal(struct Runner* runner, int32_t listId, int32_t index, double* out);
+ bool VMBuiltins_peekGlobalListReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+ bool VMBuiltins_peekGlobalArrayReal(struct Runner* runner, const char* varName, int32_t index, double* out);
+-- 
+2.50.1 (Apple Git-155)
+

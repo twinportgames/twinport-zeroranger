@@ -16,7 +16,8 @@ sealed class ZrFlash {
  * Reads the flash from the objects that draw it:
  *  - miniwarning_a, _b, _c, _d (children of miniwarning_parent): its Draw shows the band and the scrolling ALERT while phase is 3 to 5, and the lines
  *    warning_subtitle_upper and warning_subtitle while phase is 4 or 5;
- *  - warning_text_a, _a_ex, _b, _b_ex, _c, _erasure, _dream (children of warning_parent): columns of WARNING while phase is 2 or less, then the band; boss_name is the title;
+ *  - warning_text_a, _a_ex, _b, _b_ex, _c, _erasure, _dream (children of warning_parent), once the game makes it visible: columns of WARNING while phase is 2 or less,
+ *    the band while it is 3 or 4 (it leaves at 5); boss_name is the title;
  *  - miniwarning_after: texta_show and textb_show, the text typed so far.
  */
 object ZrFlashes {
@@ -24,6 +25,13 @@ object ZrFlashes {
     val MINI = listOf("miniwarning_parent")
     val WARNINGS = listOf("warning_parent")
     const val AFTER = "miniwarning_after"
+
+    /**
+     * warning_parent's phase from which its band slides off the screen (Step_0 adds 10 to text_slide every step) and the boss comes in; not every
+     * warning object is destroyed after it. A phase is only read from an instance the game is drawing (see [ZrProbes.OBJECT_VARS]): the stage's
+     * warning waits in the room, invisible and at phase 0, from the start of the stage until the scroll reaches it.
+     */
+    const val WARNING_LEAVES = 5.0
 
     fun read(
         miniPhases: List<Double>, miniUpper: List<String?>, miniLower: List<String?>, warningPhases: List<Double>, warningNames: List<String?>,
@@ -33,7 +41,7 @@ object ZrFlashes {
             val text = phase >= 4
             return ZrFlash.Alert(if (text) miniUpper.getOrNull(i).orEmpty() else "", if (text) miniLower.getOrNull(i).orEmpty() else "")
         }
-        for ((i, phase) in warningPhases.withIndex()) if (!phase.isNaN()) return if (phase <= 2) ZrFlash.Columns else ZrFlash.Warning(warningNames.getOrNull(i).orEmpty())
+        for ((i, phase) in warningPhases.withIndex()) if (phase < WARNING_LEAVES) return if (phase <= 2) ZrFlash.Columns else ZrFlash.Warning(warningNames.getOrNull(i).orEmpty())
         if (afterPresent && (!afterA.isNullOrEmpty() || !afterB.isNullOrEmpty())) return ZrFlash.Banner(afterA.orEmpty(), afterB.orEmpty())
         return null
     }
